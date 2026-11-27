@@ -69,6 +69,19 @@
           {{range .Commits}}<button class="commit-item" type="button" data-commit-target="{{.SHA}}"><span class="commit-subject">{{.Subject}}</span><span class="commit-meta">{{.Author}} · {{.Timestamp}}</span><code>{{.ShortSHA}}</code></button>{{end}}
           {{if .Uncommitted}}<button class="commit-item working-item" type="button" data-commit-target="working"><span class="commit-subject">Uncommitted changes <span class="working-badge">WORKING STATE</span></span><span class="commit-meta">Staged {{.StagedCount}} · Unstaged {{.UnstagedCount}} · Untracked {{.UntrackedCount}}</span><code>HEAD → worktree</code></button>{{end}}
         </div>
+        <nav class="commit-rail" aria-label="Commit navigation" hidden>
+          <button class="commit-rail-trigger" type="button" aria-label="Toggle commit navigation" aria-controls="commit-rail-panel">
+            {{range .Commits}}<span class="commit-rail-marker" data-rail-marker="{{.SHA}}" aria-hidden="true"></span>{{end}}
+            {{if .Uncommitted}}<span class="commit-rail-marker" data-rail-marker="working" aria-hidden="true"></span>{{end}}
+          </button>
+          <div class="commit-rail-panel" id="commit-rail-panel">
+            <h3>{{len .Commits}} {{if eq (len .Commits) 1}}commit{{else}}commits{{end}}</h3>
+            <div class="commit-rail-list">
+              {{range .Commits}}<button class="commit-rail-item" type="button" data-commit-target="{{.SHA}}" aria-label="{{.Subject}} ({{.ShortSHA}})"><span>{{.Subject}}</span><code>{{.ShortSHA}}</code></button>{{end}}
+              {{if .Uncommitted}}<button class="commit-rail-item" type="button" data-commit-target="working" aria-label="Uncommitted changes"><span>Uncommitted changes</span><code>HEAD → worktree</code></button>{{end}}
+            </div>
+          </div>
+        </nav>
         {{range .Commits}}<section class="commit-detail" data-commit-detail="{{.SHA}}" hidden>
           <button class="back-to-commits" type="button" data-back-commits>← All commits</button>
           <h2>{{.Subject}}</h2>

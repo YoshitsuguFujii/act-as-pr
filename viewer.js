@@ -1,5 +1,10 @@
 const root = document.documentElement;
 const stateKey = `act-as-pr:${location.pathname}`;
+const commitRail = document.querySelector('.commit-rail');
+const railTrigger = commitRail.querySelector('.commit-rail-trigger');
+const railItems = commitRail.querySelectorAll('[data-commit-target]');
+const railMarkers = commitRail.querySelectorAll('[data-rail-marker]');
+const touchRail = matchMedia('(hover: none)');
 let selectedTab = 'files';
 let selectedCommit = '';
 
@@ -23,6 +28,26 @@ function showCommit(id) {
   document.querySelectorAll('[data-commit-detail]').forEach(detail => {
     detail.hidden = detail !== target;
   });
+  commitRail.hidden = !target;
+  setTouchRailOpen(false);
+  railItems.forEach(item => {
+    if (item.dataset.commitTarget === selectedCommit) item.setAttribute('aria-current', 'true');
+    else item.removeAttribute('aria-current');
+  });
+  railMarkers.forEach(marker => {
+    marker.toggleAttribute('data-current', marker.dataset.railMarker === selectedCommit);
+  });
+}
+
+function setTouchRailOpen(open) {
+  commitRail.toggleAttribute('data-open', open);
+  if (touchRail.matches) railTrigger.setAttribute('aria-expanded', String(open));
+  else railTrigger.removeAttribute('aria-expanded');
+}
+
+function updateRailInput() {
+  commitRail.toggleAttribute('data-touch', touchRail.matches);
+  setTouchRailOpen(false);
 }
 
 function setMode(mode) {
@@ -55,7 +80,15 @@ document.querySelectorAll('[data-tab]').forEach(button => {
   });
 });
 document.querySelectorAll('[data-commit-target]').forEach(button => {
-  button.addEventListener('click', () => navigateTo('commits', button.dataset.commitTarget));
+  button.addEventListener('click', () => {
+    setTouchRailOpen(false);
+    navigateTo('commits', button.dataset.commitTarget);
+  });
+});
+updateRailInput();
+touchRail.addEventListener('change', updateRailInput);
+railTrigger.addEventListener('click', () => {
+  if (touchRail.matches) setTouchRailOpen(!commitRail.hasAttribute('data-open'));
 });
 document.querySelectorAll('[data-back-commits]').forEach(button => {
   button.addEventListener('click', () => navigateTo('commits'));

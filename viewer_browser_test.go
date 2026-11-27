@@ -11,6 +11,168 @@ import (
 	"time"
 )
 
+func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
+	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
+		t.Skip("browser test is opt in")
+	}
+	if _, err := exec.LookPath("browser-use"); err != nil {
+		t.Skip("browser-use is unavailable")
+	}
+	diff := View{Files: []File{{Path: "parser.go", Status: "modified"}}}
+	finishView(&diff, "commit-1")
+	page, err := renderApp(App{
+		Repository: "example",
+		Commits: []Commit{
+			{SHA: "abc1234567", ShortSHA: "abc1234", Subject: "Update parser", Diff: diff},
+			{SHA: "def7654321", ShortSHA: "def7654", Subject: "Rename fixtures"},
+		},
+		Uncommitted: &View{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "preview.html")
+	if err := os.WriteFile(path, page, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--session", "act-as-pr-commit-rail-test"}
+	runBrowser := func(t *testing.T, command, value string) string {
+		t.Helper()
+		output, err := exec.Command("browser-use", append(args, command, value)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("browser-use %s: %v: %s", command, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	defer exec.Command("browser-use", append(args, "close")...).Run()
+	runBrowser(t, "open", (&url.URL{Scheme: "file", Path: path}).String())
+	check := func(t *testing.T, script string) {
+		t.Helper()
+		if result := runBrowser(t, "eval", script); !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
+			t.Fatalf("commit detail navigation: %s", result)
+		}
+	}
+	check(t, `(() => {
+		const visible = el => Boolean(el?.getClientRects().length);
+		const rail = document.querySelector('nav[aria-label="Commit navigation"]');
+		const click = selector => document.querySelector(selector).click();
+		if (visible(rail)) return 'FAIL: rail visible on Files changed';
+		click('[data-tab="commits"]');
+		if (visible(rail)) return 'FAIL: rail visible on commit list';
+		click('.commit-item');
+		if (!visible(rail)) return 'FAIL: rail missing from commit detail';
+		const body = document.querySelector('.commit-detail:not([hidden]) .workspace');
+		const viewed = body.querySelector('.viewed-toggle');
+		window.railTestLayout = JSON.stringify([body.clientWidth, viewed.getBoundingClientRect().x]);
+		document.querySelector('[data-set-mode="split"]').focus();
+		return 'PASS';
+	})()`)
+	runBrowser(t, "keys", "Tab")
+	check(t, `(() => {
+		const rail = document.querySelector('nav[aria-label="Commit navigation"]');
+		const rows = [...rail.querySelectorAll('[data-commit-target]')];
+		const current = () => rail.querySelector('[aria-current="true"]');
+		const heading = () => document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
+		if (rows.length !== 3 || current() !== rows[0]) return 'FAIL: missing marker or incorrect current commit';
+		const markers = [...rail.querySelectorAll('button[aria-controls] span')];
+		const lineWidths = markers.map(marker => parseFloat(getComputedStyle(marker, '::before').width));
+		if (lineWidths.length !== 3 || !lineWidths.slice(1).every(width => lineWidths[0] > width)) {
+			return 'FAIL: the current commit line is not highlighted';
+		}
+		const body = document.querySelector('.commit-detail:not([hidden]) .workspace');
+		const viewed = body.querySelector('.viewed-toggle');
+		const layout = () => JSON.stringify([body.clientWidth, viewed.getBoundingClientRect().x]);
+		const trigger = rail.querySelector('button[aria-controls]');
+		if (layout() !== window.railTestLayout) return 'FAIL: opening the rail moved the diff or Viewed button';
+		const panel = document.getElementById(trigger?.getAttribute('aria-controls'));
+		if (!panel || getComputedStyle(panel).visibility !== 'visible') return 'FAIL: keyboard focus did not open the floating panel';
+		if (panel.querySelector('h3')?.textContent !== '2 commits') return 'FAIL: missing commit count above the list';
+		const style = getComputedStyle(panel);
+		if (!style.transitionProperty.includes('opacity') || !style.transitionProperty.includes('transform') ||
+			!style.transitionDuration.split(',').some(value => parseFloat(value) > 0)) return 'FAIL: panel does not fade and slide';
+		trigger.blur();
+		const closing = getComputedStyle(panel);
+		if (closing.visibility !== 'visible' || !closing.transitionDelay.split(',').some(value => parseFloat(value) > 0)) {
+			return 'FAIL: the panel did not stay open briefly after focus left';
+		}
+		trigger.focus();
+		const labels = rows.map(row => [row.querySelector('span').textContent, row.querySelector('code').textContent]);
+		if (JSON.stringify(labels) !== JSON.stringify([
+			['Update parser', 'abc1234'], ['Rename fixtures', 'def7654'], ['Uncommitted changes', 'HEAD → worktree']
+		])) return 'FAIL: incorrect commit labels ' + JSON.stringify(labels);
+		rows[1].click();
+		if (heading() !== 'Rename fixtures' || current() !== rows[1]) return 'FAIL: commit navigation did not update detail and marker';
+		rows[2].click();
+		if (!heading()?.startsWith('Uncommitted changes') || current() !== rows[2]) return 'FAIL: working changes did not open';
+		return 'PASS';
+	})()`)
+	for _, step := range []struct{ direction, title string }{
+		{"back", "Rename fixtures"},
+		{"forward", "Uncommitted changes"},
+	} {
+		runBrowser(t, "eval", "history."+step.direction+"()")
+		check(t, fmt.Sprintf(`(() => {
+			const heading = document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
+			const current = document.querySelector('nav[aria-label="Commit navigation"] [data-commit-target][aria-current="true"] span')?.textContent;
+			return heading?.startsWith(%q) && current === %q ? 'PASS' : 'FAIL: history did not restore detail and marker';
+		})()`, step.title, step.title))
+	}
+	check(t, `(() => {
+		const visible = el => Boolean(el?.getClientRects().length);
+		const rail = document.querySelector('nav[aria-label="Commit navigation"]');
+		const click = selector => document.querySelector(selector).click();
+		click('.commit-detail:not([hidden]) [data-back-commits]');
+		if (visible(rail)) return 'FAIL: rail still visible after returning to list';
+		click('.commit-item');
+		click('[data-tab="all"]');
+		if (visible(rail)) return 'FAIL: rail still visible on All changes';
+		return 'PASS';
+	})()`)
+	t.Run("tap markers to open and close without shifting the diff", func(t *testing.T) {
+		runBrowser(t, "python", `
+async def enable_touch():
+    session = await browser._session.get_or_create_cdp_session()
+    await session.cdp_client.send.Emulation.setTouchEmulationEnabled(
+        params={'enabled': True}, session_id=session.session_id)
+    await session.cdp_client.send.Emulation.setEmulatedMedia(
+        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]},
+        session_id=session.session_id)
+    await browser._session._cdp_set_viewport(360, 732, mobile=True)
+browser._run(enable_touch())
+`)
+		check(t, `(() => {
+			if (!matchMedia('(hover: none)').matches) return 'FAIL: touch emulation did not start';
+			document.querySelector('[data-tab="commits"]').click();
+			document.querySelector('.commit-item').click();
+			const rail = document.querySelector('nav[aria-label="Commit navigation"]');
+			const trigger = rail.querySelector('button[aria-controls]');
+			const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+			const next = rail.querySelector('button[aria-label="Rename fixtures (def7654)"]');
+			const open = () => getComputedStyle(panel).visibility === 'visible';
+			const heading = () => document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
+			const body = document.querySelector('.commit-detail:not([hidden]) .workspace');
+			const viewed = body.querySelector('.viewed-toggle');
+			const layout = () => JSON.stringify([body.clientWidth, viewed.getBoundingClientRect().x]);
+			const closedLayout = layout();
+			if (viewed.getBoundingClientRect().right > trigger.getBoundingClientRect().left) return 'FAIL: markers overlap Viewed';
+			trigger.click();
+			if (!open() || trigger.getAttribute('aria-expanded') !== 'true' || heading() !== 'Update parser') {
+				return 'FAIL: tapping the closed rail did not open it in place';
+			}
+			if (layout() !== closedLayout) return 'FAIL: opening the rail moved the diff or Viewed button on touch';
+			if (getComputedStyle(panel).transitionDuration !== '0s') return 'FAIL: the panel moves with reduced motion enabled';
+			trigger.click();
+			if (open() || trigger.getAttribute('aria-expanded') !== 'false' || heading() !== 'Update parser') {
+				return 'FAIL: tapping a marker did not close the rail in place';
+			}
+			trigger.click();
+			next.click();
+			if (open() || heading() !== 'Rename fixtures') return 'FAIL: selecting an item did not close the rail and open the commit';
+			return 'PASS';
+		})()`)
+	})
+}
+
 func TestInlineChangesRemainVisibleWithSourceHighlighting(t *testing.T) {
 	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
 		t.Skip("browser test is opt in")
