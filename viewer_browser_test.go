@@ -18,23 +18,6 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 	if _, err := exec.LookPath("browser-use"); err != nil {
 		t.Skip("browser-use is unavailable")
 	}
-	diff := View{Files: []File{{Path: "parser.go", Status: "modified"}}}
-	finishView(&diff, "commit-1")
-	page, err := renderApp(App{
-		Repository: "example",
-		Commits: []Commit{
-			{SHA: "abc1234567", ShortSHA: "abc1234", Subject: "Update parser", Diff: diff},
-			{SHA: "def7654321", ShortSHA: "def7654", Subject: "Rename fixtures"},
-		},
-		Uncommitted: &View{},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := filepath.Join(t.TempDir(), "preview.html")
-	if err := os.WriteFile(path, page, 0600); err != nil {
-		t.Fatal(err)
-	}
 	args := []string{"--session", "act-as-pr-commit-rail-test"}
 	runBrowser := func(t *testing.T, command, value string) string {
 		t.Helper()
@@ -45,7 +28,28 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 		return strings.TrimSpace(string(output))
 	}
 	defer exec.Command("browser-use", append(args, "close")...).Run()
-	runBrowser(t, "open", (&url.URL{Scheme: "file", Path: path}).String())
+	openPreview := func(t *testing.T, app App) {
+		t.Helper()
+		page, err := renderApp(app)
+		if err != nil {
+			t.Fatal(err)
+		}
+		path := filepath.Join(t.TempDir(), "preview.html")
+		if err := os.WriteFile(path, page, 0600); err != nil {
+			t.Fatal(err)
+		}
+		runBrowser(t, "open", (&url.URL{Scheme: "file", Path: path}).String())
+	}
+	diff := View{Files: []File{{Path: "parser.go", Status: "modified"}}}
+	finishView(&diff, "commit-1")
+	openPreview(t, App{
+		Repository: "example",
+		Commits: []Commit{
+			{SHA: "abc1234567", ShortSHA: "abc1234", Subject: "Update parser", Diff: diff},
+			{SHA: "def7654321", ShortSHA: "def7654", Subject: "Rename fixtures"},
+		},
+		Uncommitted: &View{},
+	})
 	check := func(t *testing.T, script string) {
 		t.Helper()
 		if result := runBrowser(t, "eval", script); !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
@@ -87,6 +91,7 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 		const panel = document.getElementById(trigger?.getAttribute('aria-controls'));
 		if (!panel || getComputedStyle(panel).visibility !== 'visible') return 'FAIL: keyboard focus did not open the floating panel';
 		if (panel.querySelector('h3')?.textContent !== '2 commits') return 'FAIL: missing commit count above the list';
+		if (panel.getBoundingClientRect().height >= innerHeight / 2) return 'FAIL: a short list did not fit to its content';
 		const style = getComputedStyle(panel);
 		if (!style.transitionProperty.includes('opacity') || !style.transitionProperty.includes('transform') ||
 			!style.transitionDuration.split(',').some(value => parseFloat(value) > 0)) return 'FAIL: panel does not fade and slide';
@@ -170,6 +175,70 @@ browser._run(enable_touch())
 			if (open() || heading() !== 'Rename fixtures') return 'FAIL: selecting an item did not close the rail and open the commit';
 			return 'PASS';
 		})()`)
+	})
+	t.Run("long history", func(t *testing.T) {
+		commits := make([]Commit, 44)
+		for i := range commits {
+			sha := fmt.Sprintf("%08x", i+1)
+			commits[i] = Commit{SHA: sha + "abcd", ShortSHA: sha, Subject: fmt.Sprintf("Add parser fixture %02d", i+1)}
+		}
+		openPreview(t, App{Repository: "example", Commits: commits})
+		runBrowser(t, "python", `
+async def use_tall_desktop():
+    session = await browser._session.get_or_create_cdp_session()
+    await session.cdp_client.send.Emulation.setTouchEmulationEnabled(
+        params={'enabled': False}, session_id=session.session_id)
+    await session.cdp_client.send.Emulation.setEmulatedMedia(
+        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]},
+        session_id=session.session_id)
+    await browser._session._cdp_set_viewport(1200, 1240)
+browser._run(use_tall_desktop())
+`)
+		check(t, `(() => {
+			if (innerHeight !== 1240 || !matchMedia('(hover: hover)').matches) return 'FAIL: tall desktop emulation did not start';
+			document.querySelector('[data-tab="commits"]').click();
+			document.querySelector('.commit-item').click();
+			document.querySelector('[data-set-mode="split"]').focus();
+			return 'PASS';
+		})()`)
+		runBrowser(t, "keys", "Tab")
+		t.Run("card uses nearly all available height", func(t *testing.T) {
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				if (getComputedStyle(panel).visibility !== 'visible') return 'FAIL: the card did not open';
+				const bounds = panel.getBoundingClientRect();
+				if (bounds.top <= 0 || bounds.bottom >= innerHeight || bounds.height < innerHeight * 0.9) {
+					return 'FAIL: the card does not use nearly all available height: ' + bounds.height;
+				}
+				return 'PASS';
+			})()`)
+		})
+		t.Run("reopening reveals the current row after scrolling", func(t *testing.T) {
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const list = panel.querySelector('.commit-rail-list');
+				const current = panel.querySelector('[aria-current="true"]');
+				if (current?.querySelector('span').textContent !== 'Add parser fixture 01') return 'FAIL: fixtures did not select the first commit';
+				list.scrollTop = list.scrollHeight;
+				if (current.getBoundingClientRect().bottom >= list.getBoundingClientRect().top) return 'FAIL: scrolling did not hide the current row';
+				document.querySelector('[data-set-mode="split"]').focus();
+				if (getComputedStyle(panel).visibility !== 'hidden') return 'FAIL: the card did not close';
+				return 'PASS';
+			})()`)
+			runBrowser(t, "keys", "Tab")
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const list = panel.querySelector('.commit-rail-list').getBoundingClientRect();
+				const current = panel.querySelector('[aria-current="true"]').getBoundingClientRect();
+				if (getComputedStyle(panel).visibility !== 'visible' || current.top < list.top || current.bottom > list.bottom) {
+					return 'FAIL: reopening did not reveal the current row';
+				}
+				return 'PASS';
+			})()`)
+		})
 	})
 }
 

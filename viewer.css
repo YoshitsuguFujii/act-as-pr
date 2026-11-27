@@ -230,7 +230,7 @@ html[data-mode="split"] .split-view { display: block; }
   display: flex;
   flex-direction: column;
   width: min(304px, 68vw);
-  max-height: min(72dvh, 520px);
+  max-height: calc(100dvh - 48px);
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 12px;

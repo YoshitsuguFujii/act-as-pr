@@ -2,6 +2,7 @@ const root = document.documentElement;
 const stateKey = `act-as-pr:${location.pathname}`;
 const commitRail = document.querySelector('.commit-rail');
 const railTrigger = commitRail.querySelector('.commit-rail-trigger');
+const railList = commitRail.querySelector('.commit-rail-list');
 const railItems = commitRail.querySelectorAll('[data-commit-target]');
 const railMarkers = commitRail.querySelectorAll('[data-rail-marker]');
 const touchRail = matchMedia('(hover: none)');
@@ -43,6 +44,19 @@ function setTouchRailOpen(open) {
   commitRail.toggleAttribute('data-open', open);
   if (touchRail.matches) railTrigger.setAttribute('aria-expanded', String(open));
   else railTrigger.removeAttribute('aria-expanded');
+  if (open) revealCurrentCommit();
+}
+
+function revealCurrentCommit() {
+  const current = railList.querySelector('[aria-current="true"]');
+  if (!current) return;
+  const listBounds = railList.getBoundingClientRect();
+  const rowBounds = current.getBoundingClientRect();
+  if (rowBounds.top < listBounds.top) {
+    railList.scrollTop += rowBounds.top - listBounds.top;
+  } else if (rowBounds.bottom > listBounds.bottom) {
+    railList.scrollTop += rowBounds.bottom - listBounds.bottom;
+  }
 }
 
 function updateRailInput() {
@@ -87,6 +101,12 @@ document.querySelectorAll('[data-commit-target]').forEach(button => {
 });
 updateRailInput();
 touchRail.addEventListener('change', updateRailInput);
+commitRail.addEventListener('pointerenter', () => {
+  if (!touchRail.matches) revealCurrentCommit();
+});
+railTrigger.addEventListener('focus', () => {
+  if (!touchRail.matches && railTrigger.matches(':focus-visible')) revealCurrentCommit();
+});
 railTrigger.addEventListener('click', () => {
   if (touchRail.matches) setTouchRailOpen(!commitRail.hasAttribute('data-open'));
 });
