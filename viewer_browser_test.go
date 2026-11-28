@@ -239,6 +239,31 @@ browser._run(use_tall_desktop())
 				return 'PASS';
 			})()`)
 		})
+		t.Run("opening reveals a current row below the visible rows", func(t *testing.T) {
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const list = panel.querySelector('.commit-rail-list');
+				panel.querySelector('button[aria-label="Add parser fixture 40 (00000028)"]').click();
+				const current = panel.querySelector('[aria-current="true"]');
+				if (current?.querySelector('span').textContent !== 'Add parser fixture 40') return 'FAIL: selecting a later commit did not update the current row';
+				list.scrollTop = 0;
+				if (current.getBoundingClientRect().top <= list.getBoundingClientRect().bottom) return 'FAIL: the current row is not below the visible rows';
+				document.querySelector('[data-set-mode="split"]').focus();
+				return 'PASS';
+			})()`)
+			runBrowser(t, "keys", "Tab")
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const list = panel.querySelector('.commit-rail-list').getBoundingClientRect();
+				const current = panel.querySelector('[aria-current="true"]').getBoundingClientRect();
+				if (getComputedStyle(panel).visibility !== 'visible' || current.top < list.top || current.bottom > list.bottom) {
+					return 'FAIL: opening did not reveal the current row below the visible rows';
+				}
+				return 'PASS';
+			})()`)
+		})
 	})
 }
 
