@@ -453,15 +453,15 @@ browser._run(use_tall_desktop())
 			expectCard(t, "closed")
 			pointer(t, "leave", "move "+railTrigger)
 			expectCard(t, "open")
+			pointer(t, "leave")
+			expectCard(t, "closed")
 		})
-		t.Run("a hovered card stays open when focus leaves the rail", func(t *testing.T) {
+		t.Run("a hovered card stays open when keyboard focus leaves the rail", func(t *testing.T) {
 			startOutsideRail(t)
 			pointer(t, "move "+railTrigger)
-			check(t, `(() => {
-				document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]').focus();
-				document.querySelector('[data-set-mode="split"]').focus();
-				return 'PASS';
-			})()`)
+			runBrowser(t, "keys", "Tab")
+			runBrowser(t, "keys", "Tab")
+			check(t, `document.activeElement.matches('.commit-detail:not([hidden]) [data-back-commits]') ? 'PASS' : 'FAIL: focus did not leave the rail'`)
 			expectCard(t, "open")
 			pointer(t, "leave")
 			expectCard(t, "closed")
