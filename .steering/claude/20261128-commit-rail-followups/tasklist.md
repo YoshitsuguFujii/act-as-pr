@@ -40,8 +40,8 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 4
 
-- [ ] 隠すときに状態が残ることを再現するブラウザテストを足し、失敗を確かめる (AC-3)
-- [ ] `showCommit` でレールを隠すとき `pointerInRail` / `keyboardInRail` を戻す (AC-3)
+- [x] 隠すときに状態が残ることを再現するブラウザテストを足し、失敗を確かめる。ブラウザは隠れたレールにも離脱を届けるので、届かなかった状態は合成の `pointerenter` で作った。キーボード側は Chrome が隠れた要素のフォーカスを外して自然に戻るので、失敗するテストは作れなかった (AC-3)
+- [x] `showCommit` でレールを隠すとき `pointerInRail` / `keyboardInRail` を戻す (AC-3)
 
 ## Phaseごとのテストタスク
 
@@ -67,8 +67,8 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 4
 
-- [ ] 足したテストが、修正前は失敗し、修正後は通る (AC-3)
-- [ ] 既存のブラウザテスト一式が通る (AC-3)
+- [x] 足したテストが、修正前は失敗し、修正後は通る (AC-3)
+- [x] 既存のブラウザテスト一式が通る (AC-3)
 
 ## ドキュメントタスク
 

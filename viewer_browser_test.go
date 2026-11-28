@@ -476,6 +476,21 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 			pointer(t, "tap "+railTrigger)
 			closesAfter(t, "no delay")
 		})
+		t.Run("a hidden rail forgets that the pointer was inside", func(t *testing.T) {
+			// ブラウザは、隠れたレールにも離脱を届ける。届かなかった状態を、入ったという合図だけ送って作る
+			startOutsideRail(t)
+			check(t, `(() => {
+				document.querySelector('.commit-rail').dispatchEvent(new PointerEvent('pointerenter', {pointerType: 'mouse'}));
+				document.querySelector('.commit-detail:not([hidden]) [data-back-commits]').click();
+				document.querySelector('.commit-item').click();
+				document.querySelector('[data-set-mode="split"]').focus();
+				return 'PASS';
+			})()`)
+			browser.press(t, "Tab")
+			expectCard(t, "open")
+			browser.press(t, "Tab")
+			waitForCard(t, "closed")
+		})
 	})
 }
 

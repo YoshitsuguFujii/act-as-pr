@@ -33,6 +33,10 @@ function showCommit(id) {
     detail.hidden = detail !== target;
   });
   commitRail.hidden = !target;
+  if (!target) {
+    pointerInRail = false;
+    keyboardInRail = false;
+  }
   setRailOpen(false);
   railItems.forEach(item => {
     if (item.dataset.commitTarget === selectedCommit) item.setAttribute('aria-current', 'true');
