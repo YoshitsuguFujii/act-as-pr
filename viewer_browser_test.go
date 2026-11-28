@@ -470,6 +470,16 @@ browser._run(use_tall_desktop())
 			runBrowser(t, "keys", "Escape")
 			expectCard(t, "closed")
 		})
+		t.Run("tapping on a device that can also hover toggles the card", func(t *testing.T) {
+			startOutsideRail(t)
+			check(t, `matchMedia('(hover: hover)').matches ? 'PASS' : 'FAIL: the device cannot hover'`)
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "open")
+			pointer(t, "tap .commit-rail-panel h3")
+			expectCard(t, "open")
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "closed")
+		})
 		t.Run("returning during the close delay keeps the list position", func(t *testing.T) {
 			startOutsideRail(t)
 			runBrowser(t, "python", `

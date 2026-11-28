@@ -130,8 +130,9 @@ document.querySelectorAll('[data-commit-target]').forEach(button => {
 });
 updateRailInput();
 touchRail.addEventListener('change', updateRailInput);
-commitRail.addEventListener('pointerenter', () => {
-  if (!touchRail.matches) setRailOpen(true);
+// タッチ兼用端末ではタップでも pointerenter / pointerleave が届くので、出入りでの開閉はマウスだけにする
+commitRail.addEventListener('pointerenter', event => {
+  if (event.pointerType === 'mouse' && !touchRail.matches) setRailOpen(true);
 });
 railTrigger.addEventListener('focus', () => {
   if (!touchRail.matches && railTrigger.matches(':focus-visible')) setRailOpen(true);
@@ -148,7 +149,9 @@ commitRail.addEventListener('keydown', event => {
   }
   event.preventDefault();
 });
-commitRail.addEventListener('pointerleave', closeRailAfterLeaving);
+commitRail.addEventListener('pointerleave', event => {
+  if (event.pointerType === 'mouse') closeRailAfterLeaving(event);
+});
 commitRail.addEventListener('focusout', closeRailAfterLeaving);
 document.querySelectorAll('[data-back-commits]').forEach(button => {
   button.addEventListener('click', () => navigateTo('commits'));
