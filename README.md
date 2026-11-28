@@ -64,9 +64,7 @@ Each normal commit detail compares its first parent to the commit; merge commits
 
 ### Switching commits
 
-1. Open a commit in the **Commits** tab.
-2. Hover over the markers on the right to open the list, or tap them on a touch device.
-3. Select another commit to open its diff directly.
+Switch between commits from the floating menu on the right edge.
 
 ![Switching commits from a commit detail](docs/images/commit-switching.gif)
 
@@ -74,11 +72,23 @@ Each normal commit detail compares its first parent to the commit; merge commits
 
 Each diff has a **Viewed** button on every file. Marking a file viewed collapses it, updates the viewed count, and marks it in file navigation; press the button again to reopen it. Review progress is separate for each comparison. In watch mode, it survives automatic reloads for unchanged files and clears when that file's diff changes. Review state stays in the browser session and is never written to Git or sent to GitHub. Snapshot previews can restore it when the same HTML URL is reloaded and browser session storage is available.
 
-While scrolling through a long diff, the current file header stays at the top of the page with its path, copy button, and Viewed control. The header changes when you reach the next file.
+While scrolling through a long diff, the current file header stays at the top with its path, copy button, and Viewed control until you reach the next file.
+
+![Marking a file as viewed and scrolling with a sticky file header](docs/images/reviewing-files.gif)
+
+### Unified and Split diffs
+
+Use **Unified** and **Split** to switch between single-column and side-by-side diffs.
+
+![Switching between Unified and Split diffs](docs/images/diff-view-switching.gif)
 
 ### Snapshot and watch modes
 
 Snapshot mode writes one self-contained HTML file under the OS temporary directory and opens it with the macOS default browser (`xdg-open` on Linux). It uses `file://`, makes no network requests, starts no server, and exits immediately. The file contains the data for all three views and every commit detail. The page supports Unified and Split diff views, file navigation, folding, line numbers, character-level highlights within paired changed lines, and the system light/dark theme.
+
+Save a file in watch mode to update the preview automatically.
+
+![Watch mode updating the diff after a file is saved](docs/images/watch-mode.gif)
 
 Watch mode serves the same viewer on `127.0.0.1` at an OS-assigned port. A read-only poll of the repository runs every 750 ms. When the view data changes, a Server-Sent Event tells the browser to reload the page. The viewer restores its selected tab, selected commit where still available, diff mode, folded files, navigation scroll, and page scroll. A brief reload may be visible for large previews.
 
