@@ -34,9 +34,9 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 3
 
-- [ ] `inputKind(event)` を足し、行の click と `pointerenter` / `pointerleave` の判定をそれに置き換える（構造だけの変更・別コミット）(AC-2)
-- [ ] `closeRail({ restoreFocus })` を足し、Escape と行の選択をそれに置き換える（別コミット）(AC-2)
-- [ ] `event.detail === 0` と `pointerType` の判定が `inputKind` の中だけにあることを `grep` で確かめる (AC-2)
+- [x] `inputKind(event)` を足し、行の click と `pointerenter` / `pointerleave` の判定をそれに置き換える（構造だけの変更・別コミット）(AC-2)
+- [x] `closeRail({ restoreFocus })` を足し、Escape と行の選択をそれに置き換える（別コミット）(AC-2)
+- [x] `event.detail === 0` と `pointerType` の判定が `inputKind` の中だけにあることを `grep` で確かめる (AC-2)
 
 ### Phase 4
 
@@ -61,9 +61,9 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 3
 
-- [ ] 既存のブラウザテスト一式が通る（開閉の分岐 11 個・キーボード・タッチ・猶予）(AC-2)
-- [ ] 分岐を壊す確認: `inputKind` を常に `'other'` にすると落ちる (AC-2)
-- [ ] 分岐を壊す確認: `closeRail` のフォーカスの抑制を外すと落ちる。落ちなければ、フォーカスを戻したあとに開き直さないことを守るテストを足す (AC-2)
+- [x] 既存のブラウザテスト一式が通る（開閉の分岐 11 個・キーボード・タッチ・猶予）(AC-2)
+- [x] 分岐を壊す確認: `inputKind` を常に `'other'` にすると落ちる (AC-2)
+- [x] 分岐を壊す確認: `closeRail` のフォーカスの抑制を外すと落ちる。Escape と行の選択のテストが落ちた（開き直さないことは既存テストが守っている）。テストの追加は不要 (AC-2)
 
 ### Phase 4
 

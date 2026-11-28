@@ -10,6 +10,7 @@ let selectedTab = 'files';
 let selectedCommit = '';
 let pointerInRail = false;
 let keyboardInRail = false;
+let restoringFocus = false;
 
 function selectTab(name) {
   if (!document.querySelector(`[data-view="${name}"]`)) name = 'files';
@@ -60,6 +61,15 @@ function setRailOpen(open, afterPointerLeft = false) {
   commitRail.toggleAttribute('data-pointer-left', !open && afterPointerLeft);
   railTrigger.setAttribute('aria-expanded', String(open));
   if (reveal) revealCurrentCommit();
+}
+
+// 猶予なしで閉じる。restoreFocus のときはフォーカスをマーカー列へ戻す。呼ぶ順番は気にしなくてよい
+function closeRail({ restoreFocus = false } = {}) {
+  setRailOpen(false);
+  if (!restoreFocus) return;
+  restoringFocus = true;
+  railTrigger.focus({ preventScroll: true });
+  restoringFocus = false;
 }
 
 function revealCurrentCommit() {
@@ -119,8 +129,7 @@ document.querySelectorAll('[data-tab]').forEach(button => {
 document.querySelectorAll('[data-commit-target]').forEach(button => {
   button.addEventListener('click', event => {
     // マウスやタッチで選んだとき（detail が 1 以上）はフォーカスを動かさない
-    if (commitRail.contains(button) && inputKind(event) === 'keyboard') railTrigger.focus({ preventScroll: true });
-    setRailOpen(false);
+    closeRail({ restoreFocus: commitRail.contains(button) && inputKind(event) === 'keyboard' });
     navigateTo('commits', button.dataset.commitTarget);
   });
 });
@@ -131,7 +140,7 @@ commitRail.addEventListener('pointerenter', event => {
   setRailOpen(true);
 });
 railTrigger.addEventListener('focus', () => {
-  if (railTrigger.matches(':focus-visible')) setRailOpen(true);
+  if (!restoringFocus && railTrigger.matches(':focus-visible')) setRailOpen(true);
 });
 railTrigger.addEventListener('click', () => setRailOpen(!isRailOpen()));
 commitRail.addEventListener('keydown', event => {
@@ -141,8 +150,7 @@ commitRail.addEventListener('keydown', event => {
 });
 document.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || !isRailOpen()) return;
-  if (commitRail.contains(document.activeElement)) railTrigger.focus();
-  setRailOpen(false);
+  closeRail({ restoreFocus: commitRail.contains(document.activeElement) });
   event.preventDefault();
 });
 commitRail.addEventListener('pointerleave', event => {
