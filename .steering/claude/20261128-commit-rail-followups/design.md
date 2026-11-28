@@ -42,18 +42,18 @@
   - `ACT_AS_PR_BROWSER_TEST` が `1` でなければ skip。`playwright-cli` が `PATH` に無ければ skip
   - ページの HTML を `httptest.NewServer` で配信する（`/` が HTML）。URL は `http://127.0.0.1:<port>/`
   - セッション名は一意にする（テスト名とプロセスごとの値）。設定ファイルは `t.TempDir()` に書く。内容は `browser.browserName: chromium`、`isolated: true`、`launchOptions.headless: true`、`contextOptions`（呼び出し側が渡す）、`outputDir: <TempDir>`、`outputMode: file`
-  - `t.Cleanup` で `close` を呼ぶ。開く前に同名のセッションが残っていたら閉じる
+  - `t.Cleanup` で `close` を呼ぶ。セッション名にプロセスごとの値を含めて一意にするので、開く前に同名のセッションを閉じる処理は持たない
 - コマンドの呼び出し: `playwright-cli -s=<name> --raw <command> <args>` を実行し、非 0 または出力に `### Error` を含むときは `t.Fatalf`。`eval` の結果は従来どおり `PASS` / `FAIL:` で判定する
 - 入力の置き換え
   - キー: `keys "Tab"` → `press Tab`（キー名は Playwright 形式。`Shift+Tab`、`ArrowDown`、`Escape`、`Enter`）
-  - マウス・タッチの `pointer` ヘルパー: 要素の中心を `eval` で求め、`mousemove` / `mousedown` / `mouseup`（クリック）、`run-code` の `page.touchscreen.tap`（タップ）で送る。`leave` は `mousemove 8 8`。複数のステップは今までどおり 1 回の呼び出しにまとめず、1 ステップずつ実行してよい（待機が無くなるので順序は呼び出し順で保たれる）
+  - マウス・タッチの `pointer` ヘルパー: 要素の中心を `eval` で求め、`mousemove` / `mousedown` / `mouseup`（クリック）、`run-code` の CDP `Input.dispatchTouchEvent`（タップ）で送る。`leave` は `mousemove 8 8`。複数のステップは 1 回の `run-code` にまとめる（下の理由を参照）
   - 画面幅: `resize <w> <h>`。タッチの有無・モバイル表示: 新しいセッションを開き直す（コンテキストのオプションは開いた後で変えられないため）。動きの減らし方: `set-reduced-motion reduce` / `no-preference`、または開き直すときの `contextOptions.reducedMotion`
   - スクリーンショット: `screenshot --filename=<絶対パス>`
 - `TestCommitDetailRailNavigatesAndFollowsHistory` の中でタッチの有無が切り替わる箇所（デスクトップ → タッチ → 背の高いデスクトップ）は、各所で `openPreview` が新しいコンテキストのセッションを開き直す形にする。関数の分割はしない（スコープ外）。`openPreview` は、コンテキストのオプションを受け取って開き直す
 - 「タッチ兼用端末でタップする」テスト: `hasTouch: true` のデスクトップは `(hover: none)` になる（実測）ので使わない。タッチなしのコンテキストのまま、`run-code` で CDP の `Input.dispatchTouchEvent`（touchStart / touchEnd）を送る。`pointerType: touch` が届き、`(hover: hover)` は真のまま。入力は実際のブラウザ入力なので検査は弱まらない
 - `pointer` の手順は 1 回の `run-code` にまとめて実行する。1 ステップずつ CLI を起動すると、1 コマンドごとの遅れが閉じる猶予（160ms + 150ms）を超え、猶予の間に戻るテストが成立しない（実測で失敗した）
 
-移行前に、browser-use 版のテストを 1 回通して、通ることを確かめておく（検査の中身を弱めていないことの基準にする）。
+移行前の browser-use 版は `file:` を開けず 4 本とも落ちたので、基準にならなかった。検査の中身を弱めていないことは、移行前後の assert の一覧の突き合わせで確かめた（tasklist の Phase 1）。
 
 ### Phase 2: 固定待機を条件待ちに置き換える（AC-4）
 
