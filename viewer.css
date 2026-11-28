@@ -179,7 +179,6 @@ html[data-mode="split"] .split-view { display: block; }
 [data-view="commits"] { --commit-rail-width: 36px; }
 .commit-detail { padding: 16px var(--commit-rail-width) 0 0; }
 .commit-detail .diff-summary { display: flow-root; }
-.commit-detail .file-header { flex-wrap: wrap; }
 .commit-rail {
   --rail-gap: 8px;
   --rail-close-delay: 160ms;

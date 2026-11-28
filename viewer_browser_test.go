@@ -637,3 +637,58 @@ func TestFileHeadingFollowsVisibleDiff(t *testing.T) {
 		}
 	}
 }
+
+func TestLongFilePathKeepsViewedOnTheHeaderRow(t *testing.T) {
+	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
+		t.Skip("browser test is opt in")
+	}
+	if _, err := exec.LookPath("browser-use"); err != nil {
+		t.Skip("browser-use is unavailable")
+	}
+	view := View{Repository: "example", Files: []File{{
+		Path:   "internal/viewer/assets/components/navigation/commit_detail_rail/markers_and_floating_card_with_a_long_descriptive_name.go",
+		Status: "modified",
+	}}}
+	all := view
+	all.Files = append([]File(nil), view.Files...)
+	finishView(&all, "all")
+	commit := view
+	commit.Files = append([]File(nil), view.Files...)
+	finishView(&commit, "commit-1")
+	page, err := renderApp(App{Repository: "example", AllChanges: all, Commits: []Commit{{SHA: "abc123", Subject: "change files", Diff: commit}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "preview.html")
+	if err := os.WriteFile(path, page, 0600); err != nil {
+		t.Fatal(err)
+	}
+	args := []string{"--session", "act-as-pr-long-path-test"}
+	runBrowser := func(command, value string) string {
+		t.Helper()
+		output, err := exec.Command("browser-use", append(args, command, value)...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("browser-use %s: %v: %s", command, err, output)
+		}
+		return strings.TrimSpace(string(output))
+	}
+	defer exec.Command("browser-use", append(args, "close")...).Run()
+	runBrowser("open", (&url.URL{Scheme: "file", Path: path}).String())
+	runBrowser("python", "browser._run(browser._session._cdp_set_viewport(1200, 900))")
+	for _, pane := range []string{"all", "commits"} {
+		result := runBrowser("eval", fmt.Sprintf(`(() => {
+			document.querySelector('[data-tab="%s"]').click();
+			if ('%s' === 'commits') document.querySelector('[data-commit-target="abc123"]').click();
+			const scope = '%s' === 'commits' ? document.querySelector('[data-commit-detail="abc123"]') : document.querySelector('[data-view="all"]');
+			const header = scope.querySelector('.file-header');
+			const middle = selector => { const b = header.querySelector(selector).getBoundingClientRect(); return b.top + b.height / 2; };
+			const path = header.querySelector('.file-path');
+			if (path.getBoundingClientRect().height < 1.5 * parseFloat(getComputedStyle(path).lineHeight)) return 'FAIL: the path is too short to wrap';
+			if (Math.abs(middle('.viewed-toggle') - middle('.file-toggle')) > 1) return 'FAIL: Viewed moved below the first header row';
+			return 'PASS';
+		})()`, pane, pane, pane))
+		if !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
+			t.Errorf("%s long path header: %s", pane, result)
+		}
+	}
+}
