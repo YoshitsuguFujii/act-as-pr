@@ -154,7 +154,7 @@ func (s *browserSession) screenshot(t *testing.T, path string) {
 
 // waitFor は、predicate（引数 1 つを受ける JS の関数）が真を返すまで待つ。
 // 文字列の式で待つと、ページの CSP が再評価を禁じるので、関数で渡す。
-// 5 秒で満たされなければ、待っていた条件を示して失敗する。
+// 時間内に満たされなければ、待っていた条件を示して失敗する。
 func (s *browserSession) waitFor(t *testing.T, description, predicate string, arg any) {
 	t.Helper()
 	encoded, err := json.Marshal(arg)
