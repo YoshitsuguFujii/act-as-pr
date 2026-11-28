@@ -14,15 +14,15 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 ### Phase 1
 
 - [x] steering（requirements / design / tasklist）を作る
-- [ ] 作業ブランチ `commit-rail-followups` を main から切る
-- [ ] 移行前に、browser-use 版の 4 本を 1 回実行して通ることを記録する（基準）(AC-1)
-- [ ] `browser_session_test.go` に、skip 条件・HTTP 配信・設定ファイル・コマンド呼び出し・クリーンアップの補助を足す (AC-1)
-- [ ] `browser_session_test.go` に、キー（`press`）・マウス・タップ・画面幅・動きの減らし方・スクリーンショットの補助を足す (AC-1)
-- [ ] `TestCommitDetailRailNavigatesAndFollowsHistory` を補助へ移す。タッチの有無が切り替わる箇所はセッションの開き直しにする (AC-1)
-- [ ] `TestInlineChangesRemainVisibleWithSourceHighlighting` を移す (AC-1)
-- [ ] `TestFileHeadingFollowsVisibleDiff` を移す (AC-1)
-- [ ] `TestLongFilePathKeepsViewedOnTheHeaderRow` を移す (AC-1)
-- [ ] browser-use への参照（`exec.LookPath("browser-use")`、`browser-use` の呼び出し、`python` サブコマンドの CDP 呼び出し）が `viewer_browser_test.go` に残っていないことを `grep` で確かめる (AC-1)
+- [x] 作業ブランチ `commit-rail-followups` を main から切る
+- [x] 移行前に、browser-use 版の 4 本を 1 回実行した。`file:` を開けず 4 本とも `result: None` で落ち、基準にならなかった（shim が要る状態そのまま）。基準の代わりに assert の突き合わせで確かめる (AC-1)
+- [x] `browser_session_test.go` に、skip 条件・HTTP 配信・設定ファイル・コマンド呼び出し・クリーンアップの補助を足す (AC-1)
+- [x] `browser_session_test.go` に、キー（`press`）・マウス・タップ・画面幅・動きの減らし方・スクリーンショットの補助を足す (AC-1)
+- [x] `TestCommitDetailRailNavigatesAndFollowsHistory` を補助へ移す。タッチの有無が切り替わる箇所はセッションの開き直しにする (AC-1)
+- [x] `TestInlineChangesRemainVisibleWithSourceHighlighting` を移す (AC-1)
+- [x] `TestFileHeadingFollowsVisibleDiff` を移す (AC-1)
+- [x] `TestLongFilePathKeepsViewedOnTheHeaderRow` を移す (AC-1)
+- [x] browser-use への参照（`exec.LookPath("browser-use")`、`browser-use` の呼び出し、`python` サブコマンドの CDP 呼び出し）が `viewer_browser_test.go` に残っていないことを `grep` で確かめる (AC-1)
 
 ### Phase 2
 
@@ -47,12 +47,12 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 1
 
-- [ ] `ACT_AS_PR_BROWSER_TEST=1 go test` で 4 本が Playwright だけで通る (AC-1)
-- [ ] `ACT_AS_PR_BROWSER_TEST` を設定しないと 4 本とも skip になる (AC-1)
-- [ ] `playwright-cli` が `PATH` に無いと skip になる（`PATH` を絞って確かめる）(AC-1)
-- [ ] `ACT_AS_PR_SCREENSHOT_DIR` を指定するとスクリーンショットが保存される (AC-1)
-- [ ] 移行前後で assert の一覧を突き合わせ、弱まった検査が無いことを確かめる (AC-1)
-- [ ] `(hover: hover)` が真のデスクトップで `hasTouch` のタップが `pointerType: touch` で届く（タッチ兼用端末のテスト）(AC-1)
+- [x] `ACT_AS_PR_BROWSER_TEST=1 go test` で 4 本が Playwright だけで通る (AC-1)
+- [x] `ACT_AS_PR_BROWSER_TEST` を設定しないと 4 本とも skip になる (AC-1)
+- [x] `playwright-cli` が `PATH` に無いと skip になる（`PATH` を絞って確かめる）(AC-1)
+- [x] `ACT_AS_PR_SCREENSHOT_DIR` を指定するとスクリーンショットが保存される (AC-1)
+- [x] 移行前後で assert の一覧を突き合わせ、弱まった検査が無いことを確かめる (AC-1)
+- [x] `(hover: hover)` が真のデスクトップで、タップが `pointerType: touch` で届く（タッチ兼用端末のテスト）。`hasTouch` だと `(hover: none)` になるため、タッチなしのコンテキストで CDP の `Input.dispatchTouchEvent` を送る方式にした (AC-1)
 
 ### Phase 2
 

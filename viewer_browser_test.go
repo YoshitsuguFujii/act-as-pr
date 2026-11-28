@@ -1,11 +1,8 @@
 package main
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -13,87 +10,33 @@ import (
 )
 
 func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
-	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
-		t.Skip("browser test is opt in")
-	}
-	if _, err := exec.LookPath("browser-use"); err != nil {
-		t.Skip("browser-use is unavailable")
-	}
-	args := []string{"--session", "act-as-pr-commit-rail-test"}
-	runBrowser := func(t *testing.T, command, value string) string {
-		t.Helper()
-		output, err := exec.Command("browser-use", append(args, command, value)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("browser-use %s: %v: %s", command, err, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	defer exec.Command("browser-use", append(args, "close")...).Run()
-	openPreview := func(t *testing.T, app App) {
+	browser := newBrowserSession(t, "commit-rail")
+	openPreview := func(t *testing.T, app App, options browserOptions) {
 		t.Helper()
 		page, err := renderApp(app)
 		if err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(t.TempDir(), "preview.html")
-		if err := os.WriteFile(path, page, 0600); err != nil {
-			t.Fatal(err)
-		}
-		runBrowser(t, "open", (&url.URL{Scheme: "file", Path: path}).String())
+		browser.open(t, page, options)
 	}
 	diff := View{Files: []File{{Path: "parser.go", Status: "modified"}}}
 	finishView(&diff, "commit-1")
-	openPreview(t, App{
+	shortHistory := App{
 		Repository: "example",
 		Commits: []Commit{
 			{SHA: "abc1234567", ShortSHA: "abc1234", Subject: "Update parser", Diff: diff},
 			{SHA: "def7654321", ShortSHA: "def7654", Subject: "Rename fixtures"},
 		},
 		Uncommitted: &View{},
-	})
+	}
+	openPreview(t, shortHistory, browserOptions{})
 	check := func(t *testing.T, script string) {
 		t.Helper()
-		if result := runBrowser(t, "eval", script); !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
+		if result := browser.eval(t, script); !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
 			t.Fatalf("commit detail navigation: %s", result)
 		}
 	}
-	// DOM の click() ではホバーもフォーカスも動かないので、ブラウザに実際のマウスとタッチの入力を送る
-	pointer := func(t *testing.T, steps ...string) {
-		t.Helper()
-		encoded, err := json.Marshal(steps)
-		if err != nil {
-			t.Fatal(err)
-		}
-		runBrowser(t, "python", fmt.Sprintf(`
-import asyncio, json
-async def operate(steps):
-    session = await browser._session.get_or_create_cdp_session()
-    send = session.cdp_client.send
-    async def center(selector):
-        expression = '(() => { const b = document.querySelector(%%s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()' %% json.dumps(selector)
-        result = await send.Runtime.evaluate(params={'expression': expression, 'returnByValue': True}, session_id=session.session_id)
-        return result['result']['value']
-    async def mouse(kind, x, y, button='none'):
-        await send.Input.dispatchMouseEvent(params={'type': kind, 'x': x, 'y': y, 'button': button, 'clickCount': 1}, session_id=session.session_id)
-    for step in steps:
-        action, _, target = step.partition(' ')
-        if action == 'wait':
-            await asyncio.sleep(float(target))
-        elif action == 'leave':
-            await mouse('mouseMoved', 8, 8)
-        elif action == 'tap':
-            x, y = await center(target)
-            await send.Input.dispatchTouchEvent(params={'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}, session_id=session.session_id)
-            await send.Input.dispatchTouchEvent(params={'type': 'touchEnd', 'touchPoints': []}, session_id=session.session_id)
-        else:
-            x, y = await center(target)
-            await mouse('mouseMoved', x, y)
-            if action == 'click':
-                await mouse('mousePressed', x, y, 'left')
-                await mouse('mouseReleased', x, y, 'left')
-browser._run(operate(json.loads(%q)))
-`, encoded))
-	}
+	pointer := browser.pointer
 	const railTrigger = `nav[aria-label="Commit navigation"] button[aria-controls]`
 	expectCard := func(t *testing.T, want string) {
 		t.Helper()
@@ -120,7 +63,7 @@ browser._run(operate(json.loads(%q)))
 		document.querySelector('[data-set-mode="split"]').focus();
 		return 'PASS';
 	})()`)
-	runBrowser(t, "keys", "Tab")
+	browser.press(t, "Tab")
 	check(t, `(() => {
 		const rail = document.querySelector('nav[aria-label="Commit navigation"]');
 		const rows = [...rail.querySelectorAll('[data-commit-target]')];
@@ -158,7 +101,7 @@ browser._run(operate(json.loads(%q)))
 		{"back", "Rename fixtures"},
 		{"forward", "Uncommitted changes"},
 	} {
-		runBrowser(t, "eval", "history."+step.direction+"()")
+		browser.eval(t, "history."+step.direction+"()")
 		check(t, fmt.Sprintf(`(() => {
 			const heading = document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
 			const current = document.querySelector('nav[aria-label="Commit navigation"] [data-commit-target][aria-current="true"] span')?.textContent;
@@ -177,17 +120,7 @@ browser._run(operate(json.loads(%q)))
 		return 'PASS';
 	})()`)
 	t.Run("tap markers to open and close without shifting the diff", func(t *testing.T) {
-		runBrowser(t, "python", `
-async def enable_touch():
-    session = await browser._session.get_or_create_cdp_session()
-    await session.cdp_client.send.Emulation.setTouchEmulationEnabled(
-        params={'enabled': True}, session_id=session.session_id)
-    await session.cdp_client.send.Emulation.setEmulatedMedia(
-        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]},
-        session_id=session.session_id)
-    await browser._session._cdp_set_viewport(360, 732, mobile=True)
-browser._run(enable_touch())
-`)
+		openPreview(t, shortHistory, browserOptions{Width: 360, Height: 732, Touch: true, Mobile: true, ReducedMotion: true})
 		check(t, `(() => {
 			if (!matchMedia('(hover: none)').matches) return 'FAIL: touch emulation did not start';
 			document.querySelector('[data-tab="commits"]').click();
@@ -242,9 +175,9 @@ browser._run(enable_touch())
 				document.querySelector('[data-set-mode="split"]').focus();
 				return 'PASS';
 			})()`)
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			expectCard(t, "open")
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			expectCard(t, "closed")
 		})
 	})
@@ -254,18 +187,7 @@ browser._run(enable_touch())
 			sha := fmt.Sprintf("%08x", i+1)
 			commits[i] = Commit{SHA: sha + "abcd", ShortSHA: sha, Subject: fmt.Sprintf("Add parser fixture %02d", i+1)}
 		}
-		openPreview(t, App{Repository: "example", Commits: commits})
-		runBrowser(t, "python", `
-async def use_tall_desktop():
-    session = await browser._session.get_or_create_cdp_session()
-    await session.cdp_client.send.Emulation.setTouchEmulationEnabled(
-        params={'enabled': False}, session_id=session.session_id)
-    await session.cdp_client.send.Emulation.setEmulatedMedia(
-        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'reduce'}]},
-        session_id=session.session_id)
-    await browser._session._cdp_set_viewport(1200, 1240)
-browser._run(use_tall_desktop())
-`)
+		openPreview(t, App{Repository: "example", Commits: commits}, browserOptions{Width: 1200, Height: 1240, ReducedMotion: true})
 		check(t, `(() => {
 			if (innerHeight !== 1240 || !matchMedia('(hover: hover)').matches) return 'FAIL: tall desktop emulation did not start';
 			document.querySelector('[data-tab="commits"]').click();
@@ -273,7 +195,7 @@ browser._run(use_tall_desktop())
 			document.querySelector('[data-set-mode="split"]').focus();
 			return 'PASS';
 		})()`)
-		runBrowser(t, "keys", "Tab")
+		browser.press(t, "Tab")
 		t.Run("card uses nearly all available height", func(t *testing.T) {
 			check(t, `(() => {
 				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
@@ -318,7 +240,7 @@ browser._run(use_tall_desktop())
 				if (getComputedStyle(panel).visibility !== 'hidden') return 'FAIL: the card did not close';
 				return 'PASS';
 			})()`)
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			check(t, `(() => {
 				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
 				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
@@ -343,7 +265,7 @@ browser._run(use_tall_desktop())
 				document.querySelector('[data-set-mode="split"]').focus();
 				return 'PASS';
 			})()`)
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			check(t, `(() => {
 				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
 				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
@@ -386,20 +308,20 @@ browser._run(use_tall_desktop())
 					return actual === %q ? 'PASS' : 'FAIL: ' + actual;
 				})()`, want))
 			}
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			state(t, "open / trigger / Add parser fixture 44")
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			state(t, "closed / back / Add parser fixture 44")
-			runBrowser(t, "keys", "Shift+Tab")
-			runBrowser(t, "keys", "ArrowDown")
+			browser.press(t, "Shift+Tab")
+			browser.press(t, "ArrowDown")
 			state(t, "open / Add parser fixture 44 / Add parser fixture 44")
-			runBrowser(t, "keys", "ArrowUp")
+			browser.press(t, "ArrowUp")
 			state(t, "open / Add parser fixture 43 / Add parser fixture 44")
-			runBrowser(t, "keys", "Escape")
+			browser.press(t, "Escape")
 			state(t, "closed / trigger / Add parser fixture 44")
-			runBrowser(t, "keys", "ArrowDown")
-			runBrowser(t, "keys", "ArrowUp")
-			runBrowser(t, "keys", "Enter")
+			browser.press(t, "ArrowDown")
+			browser.press(t, "ArrowUp")
+			browser.press(t, "Enter")
 			state(t, "closed / trigger / Add parser fixture 43")
 		})
 		t.Run("clicking the markers toggles the card on desktop", func(t *testing.T) {
@@ -459,8 +381,8 @@ browser._run(use_tall_desktop())
 		t.Run("a hovered card stays open when keyboard focus leaves the rail", func(t *testing.T) {
 			startOutsideRail(t)
 			pointer(t, "move "+railTrigger)
-			runBrowser(t, "keys", "Tab")
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
+			browser.press(t, "Tab")
 			check(t, `document.activeElement.matches('.commit-detail:not([hidden]) [data-back-commits]') ? 'PASS' : 'FAIL: focus did not leave the rail'`)
 			expectCard(t, "open")
 			pointer(t, "leave")
@@ -468,18 +390,18 @@ browser._run(use_tall_desktop())
 		})
 		t.Run("a card opened with the keyboard stays open when the pointer leaves", func(t *testing.T) {
 			startOutsideRail(t)
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			expectCard(t, "open")
 			pointer(t, "move "+railTrigger, "leave")
 			expectCard(t, "open")
-			runBrowser(t, "keys", "Escape")
+			browser.press(t, "Escape")
 			expectCard(t, "closed")
 		})
 		t.Run("Escape closes a hovered card without moving focus", func(t *testing.T) {
 			startOutsideRail(t)
 			pointer(t, "move "+railTrigger)
 			expectCard(t, "open")
-			runBrowser(t, "keys", "Escape")
+			browser.press(t, "Escape")
 			expectCard(t, "closed")
 			check(t, `document.activeElement.matches('[data-set-mode="split"]') ? 'PASS' : 'FAIL: Escape moved focus to ' + document.activeElement.outerHTML.slice(0, 60)`)
 			pointer(t, "move [data-rail-marker][data-current]")
@@ -497,14 +419,7 @@ browser._run(use_tall_desktop())
 		})
 		t.Run("returning during the close delay keeps the list position", func(t *testing.T) {
 			startOutsideRail(t)
-			runBrowser(t, "python", `
-async def allow_motion():
-    session = await browser._session.get_or_create_cdp_session()
-    await session.cdp_client.send.Emulation.setEmulatedMedia(
-        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]},
-        session_id=session.session_id)
-browser._run(allow_motion())
-`)
+			browser.setReducedMotion(t, false)
 			pointer(t, "move "+railTrigger)
 			listShows := func(t *testing.T, want string) {
 				t.Helper()
@@ -540,9 +455,9 @@ browser._run(allow_motion())
 			startOutsideRail(t)
 			pointer(t, "move "+railTrigger, "leave")
 			closesAfter(t, "a delay")
-			runBrowser(t, "keys", "Tab")
+			browser.press(t, "Tab")
 			expectCard(t, "open")
-			runBrowser(t, "keys", "Shift+Tab")
+			browser.press(t, "Shift+Tab")
 			closesAfter(t, "no delay")
 			pointer(t, "tap "+railTrigger)
 			expectCard(t, "open")
@@ -553,12 +468,7 @@ browser._run(allow_motion())
 }
 
 func TestInlineChangesRemainVisibleWithSourceHighlighting(t *testing.T) {
-	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
-		t.Skip("browser test is opt in")
-	}
-	if _, err := exec.LookPath("browser-use"); err != nil {
-		t.Skip("browser-use is unavailable")
-	}
+	browser := newBrowserSession(t, "inline")
 	file := File{Path: "sample.go", Status: "modified"}
 	parsePatch(&file, "@@ -1,2 +1,2 @@\n-const message = \"old\"\n-abcde\n+const message = \"new\"\n+abccd\n")
 	file.Split = splitRows(file.Hunks)
@@ -567,26 +477,12 @@ func TestInlineChangesRemainVisibleWithSourceHighlighting(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "preview.html")
-	if err := os.WriteFile(path, page, 0600); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"--session", "act-as-pr-inline-test"}
-	runBrowser := func(command, value string) string {
-		t.Helper()
-		output, err := exec.Command("browser-use", append(args, command, value)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("browser-use %s: %v: %s", command, err, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	defer exec.Command("browser-use", append(args, "close")...).Run()
-	runBrowser("open", (&url.URL{Scheme: "file", Path: path}).String())
+	browser.open(t, page, browserOptions{})
 	for _, mode := range []string{"unified", "split"} {
 		if mode == "split" {
-			runBrowser("eval", `document.querySelector('[data-set-mode="split"]').click()`)
+			browser.eval(t, `document.querySelector('[data-set-mode="split"]').click()`)
 		}
-		result := runBrowser("eval", fmt.Sprintf(`(() => {
+		result := browser.eval(t, fmt.Sprintf(`(() => {
 			const view = document.querySelector('[data-view="files"] .%s-view');
 			const changed = [...view.querySelectorAll('.inline-change')].map(el => el.textContent);
 			const syntax = view.querySelector('.token-keyword');
@@ -598,22 +494,14 @@ func TestInlineChangesRemainVisibleWithSourceHighlighting(t *testing.T) {
 		}
 	}
 	if dir := os.Getenv("ACT_AS_PR_SCREENSHOT_DIR"); dir != "" {
-		runBrowser("eval", `document.body.style.zoom = '2.25'`)
-		path := filepath.Join(dir, "inline-diff-split.png")
-		if output, err := exec.Command("browser-use", append(args, "screenshot", path)...).CombinedOutput(); err != nil {
-			t.Errorf("save inline diff screenshot: %v: %s", err, output)
-		}
+		browser.eval(t, `document.body.style.zoom = '2.25'`)
+		browser.screenshot(t, filepath.Join(dir, "inline-diff-split.png"))
 	}
 }
 
 // Run with ACT_AS_PR_BROWSER_TEST=1 go test -run TestFileHeadingFollowsVisibleDiff.
 func TestFileHeadingFollowsVisibleDiff(t *testing.T) {
-	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
-		t.Skip("browser test is opt in")
-	}
-	if _, err := exec.LookPath("browser-use"); err != nil {
-		t.Skip("browser-use is unavailable")
-	}
+	browser := newBrowserSession(t, "sticky")
 	lines := make([]Line, 100)
 	for i := range lines {
 		lines[i] = Line{Kind: "add", Text: fmt.Sprintf("line %d", i+1), New: i + 1}
@@ -635,22 +523,7 @@ func TestFileHeadingFollowsVisibleDiff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(t.TempDir(), "preview.html")
-	if err := os.WriteFile(file, page, 0600); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"--session", "act-as-pr-sticky-test"}
-	runBrowser := func(command, value string) string {
-		t.Helper()
-		cmd := exec.Command("browser-use", append(args, command, value)...)
-		output, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("browser-use %s: %v: %s", command, err, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	defer exec.Command("browser-use", append(args, "close")...).Run()
-	runBrowser("open", (&url.URL{Scheme: "file", Path: file}).String())
+	browser.open(t, page, browserOptions{})
 	for _, pane := range []string{"files", "all", "commits"} {
 		js := fmt.Sprintf(`(() => {
 			document.querySelector('[data-tab="%s"]').click();
@@ -675,20 +548,16 @@ func TestFileHeadingFollowsVisibleDiff(t *testing.T) {
 			if (first.getBoundingClientRect().bottom > 2) return 'FAIL: previous path remains visible';
 			return 'PASS';
 		})()`, pane, pane, pane, pane)
-		if output := runBrowser("eval", js); !strings.Contains(output, "PASS") || strings.Contains(output, "FAIL:") {
+		if output := browser.eval(t, js); !strings.Contains(output, "PASS") || strings.Contains(output, "FAIL:") {
 			t.Errorf("%s heading behavior: %s", pane, output)
 		}
 		if dir := os.Getenv("ACT_AS_PR_SCREENSHOT_DIR"); dir != "" {
 			time.Sleep(2100 * time.Millisecond)
-			path := filepath.Join(dir, pane+"-sticky-header.png")
-			cmd := exec.Command("browser-use", append(args, "screenshot", path)...)
-			if output, err := cmd.CombinedOutput(); err != nil {
-				t.Errorf("save %s screenshot: %v: %s", pane, err, output)
-			}
+			browser.screenshot(t, filepath.Join(dir, pane+"-sticky-header.png"))
 		}
 	}
-	runBrowser("python", "browser._run(browser._session._cdp_set_viewport(390, 844))")
-	if output := runBrowser("eval", `(() => {
+	browser.resize(t, 390, 844)
+	if output := browser.eval(t, `(() => {
 		const card = document.querySelector('[data-commit-detail="abc123"] .file-card');
 		const header = card.querySelector('.file-header');
 		window.scrollTo({top:card.getBoundingClientRect().top + scrollY + 150, behavior:'instant'});
@@ -700,21 +569,12 @@ func TestFileHeadingFollowsVisibleDiff(t *testing.T) {
 		t.Errorf("narrow viewport heading behavior: %s", output)
 	}
 	if dir := os.Getenv("ACT_AS_PR_SCREENSHOT_DIR"); dir != "" {
-		path := filepath.Join(dir, "narrow-sticky-header.png")
-		cmd := exec.Command("browser-use", append(args, "screenshot", path)...)
-		if output, err := cmd.CombinedOutput(); err != nil {
-			t.Errorf("save narrow screenshot: %v: %s", err, output)
-		}
+		browser.screenshot(t, filepath.Join(dir, "narrow-sticky-header.png"))
 	}
 }
 
 func TestLongFilePathKeepsViewedOnTheHeaderRow(t *testing.T) {
-	if os.Getenv("ACT_AS_PR_BROWSER_TEST") != "1" {
-		t.Skip("browser test is opt in")
-	}
-	if _, err := exec.LookPath("browser-use"); err != nil {
-		t.Skip("browser-use is unavailable")
-	}
+	browser := newBrowserSession(t, "long-path")
 	view := View{Repository: "example", Files: []File{{
 		Path:   "internal/viewer/assets/components/navigation/commit_detail_rail/markers_and_floating_card_with_a_long_descriptive_name.go",
 		Status: "modified",
@@ -729,24 +589,9 @@ func TestLongFilePathKeepsViewedOnTheHeaderRow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	path := filepath.Join(t.TempDir(), "preview.html")
-	if err := os.WriteFile(path, page, 0600); err != nil {
-		t.Fatal(err)
-	}
-	args := []string{"--session", "act-as-pr-long-path-test"}
-	runBrowser := func(command, value string) string {
-		t.Helper()
-		output, err := exec.Command("browser-use", append(args, command, value)...).CombinedOutput()
-		if err != nil {
-			t.Fatalf("browser-use %s: %v: %s", command, err, output)
-		}
-		return strings.TrimSpace(string(output))
-	}
-	defer exec.Command("browser-use", append(args, "close")...).Run()
-	runBrowser("open", (&url.URL{Scheme: "file", Path: path}).String())
-	runBrowser("python", "browser._run(browser._session._cdp_set_viewport(1200, 900))")
+	browser.open(t, page, browserOptions{Width: 1200, Height: 900})
 	for _, pane := range []string{"all", "commits"} {
-		result := runBrowser("eval", fmt.Sprintf(`(() => {
+		result := browser.eval(t, fmt.Sprintf(`(() => {
 			document.querySelector('[data-tab="%s"]').click();
 			if ('%s' === 'commits') document.querySelector('[data-commit-target="abc123"]').click();
 			const scope = '%s' === 'commits' ? document.querySelector('[data-commit-detail="abc123"]') : document.querySelector('[data-view="all"]');

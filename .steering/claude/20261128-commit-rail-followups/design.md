@@ -50,7 +50,8 @@
   - 画面幅: `resize <w> <h>`。タッチの有無・モバイル表示: 新しいセッションを開き直す（コンテキストのオプションは開いた後で変えられないため）。動きの減らし方: `set-reduced-motion reduce` / `no-preference`、または開き直すときの `contextOptions.reducedMotion`
   - スクリーンショット: `screenshot --filename=<絶対パス>`
 - `TestCommitDetailRailNavigatesAndFollowsHistory` の中でタッチの有無が切り替わる箇所（デスクトップ → タッチ → 背の高いデスクトップ）は、各所で `openPreview` が新しいコンテキストのセッションを開き直す形にする。関数の分割はしない（スコープ外）。`openPreview` は、コンテキストのオプションを受け取って開き直す
-- 「タッチ兼用端末でタップする」テストは、`hasTouch: true` のデスクトップ（`isMobile` なし）のコンテキストで行い、`(hover: hover)` が真のままであることを `eval` で確かめる。真にならないときは停止して確認する（要件の停止条件）
+- 「タッチ兼用端末でタップする」テスト: `hasTouch: true` のデスクトップは `(hover: none)` になる（実測）ので使わない。タッチなしのコンテキストのまま、`run-code` で CDP の `Input.dispatchTouchEvent`（touchStart / touchEnd）を送る。`pointerType: touch` が届き、`(hover: hover)` は真のまま。入力は実際のブラウザ入力なので検査は弱まらない
+- `pointer` の手順は 1 回の `run-code` にまとめて実行する。1 ステップずつ CLI を起動すると、1 コマンドごとの遅れが閉じる猶予（160ms + 150ms）を超え、猶予の間に戻るテストが成立しない（実測で失敗した）
 
 移行前に、browser-use 版のテストを 1 回通して、通ることを確かめておく（検査の中身を弱めていないことの基準にする）。
 
