@@ -430,6 +430,27 @@ browser._run(use_tall_desktop())
 			pointer(t, "leave", "move "+railTrigger)
 			expectCard(t, "open")
 		})
+		t.Run("a hovered card stays open when focus leaves the rail", func(t *testing.T) {
+			startOutsideRail(t)
+			pointer(t, "move "+railTrigger)
+			check(t, `(() => {
+				document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]').focus();
+				document.querySelector('[data-set-mode="split"]').focus();
+				return 'PASS';
+			})()`)
+			expectCard(t, "open")
+			pointer(t, "leave")
+			expectCard(t, "closed")
+		})
+		t.Run("a card opened with the keyboard stays open when the pointer leaves", func(t *testing.T) {
+			startOutsideRail(t)
+			runBrowser(t, "keys", "Tab")
+			expectCard(t, "open")
+			pointer(t, "move "+railTrigger, "leave")
+			expectCard(t, "open")
+			runBrowser(t, "keys", "Escape")
+			expectCard(t, "closed")
+		})
 		t.Run("returning during the close delay keeps the list position", func(t *testing.T) {
 			startOutsideRail(t)
 			runBrowser(t, "python", `
@@ -441,7 +462,7 @@ async def allow_motion():
 browser._run(allow_motion())
 `)
 			pointer(t, "move "+railTrigger)
-			listTop := func(t *testing.T, want string) {
+			listShows := func(t *testing.T, want string) {
 				t.Helper()
 				check(t, fmt.Sprintf(`(() => {
 					const list = document.querySelector('.commit-rail-list');
@@ -451,12 +472,12 @@ browser._run(allow_motion())
 					return actual === %q ? 'PASS' : 'FAIL: the list shows ' + actual;
 				})()`, want))
 			}
-			listTop(t, "current row")
+			listShows(t, "current row")
 			check(t, `(() => { document.querySelector('.commit-rail-list').scrollTop = 0; return 'PASS'; })()`)
 			pointer(t, "leave", "move "+railTrigger)
-			listTop(t, "top 0")
+			listShows(t, "top 0")
 			pointer(t, "leave", "wait 0.5", "move "+railTrigger)
-			listTop(t, "current row")
+			listShows(t, "current row")
 		})
 	})
 }
