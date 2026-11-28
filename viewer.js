@@ -130,7 +130,7 @@ document.querySelectorAll('[data-commit-target]').forEach(button => {
 });
 updateRailInput();
 touchRail.addEventListener('change', updateRailInput);
-// タッチ兼用端末ではタップでも pointerenter / pointerleave が届くので、出入りでの開閉はマウスだけにする
+// タッチ兼用端末ではタップでも pointerenter / pointerleave が届く
 commitRail.addEventListener('pointerenter', event => {
   if (event.pointerType === 'mouse' && !touchRail.matches) setRailOpen(true);
 });
