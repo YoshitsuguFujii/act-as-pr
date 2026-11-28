@@ -43,6 +43,12 @@ function showCommit(id) {
   scrollIntoContainer(railTrigger, railTrigger.querySelector('[data-current]'));
 }
 
+// 入力の種類をここで決める。focus のイベントは入力の情報を持たないので、:focus-visible に任せる
+function inputKind(event) {
+  if (event.type === 'click') return event.detail === 0 ? 'keyboard' : 'other';
+  return event.pointerType === 'mouse' ? 'mouse' : 'other';
+}
+
 function isRailOpen() {
   return commitRail.hasAttribute('data-open');
 }
@@ -113,14 +119,14 @@ document.querySelectorAll('[data-tab]').forEach(button => {
 document.querySelectorAll('[data-commit-target]').forEach(button => {
   button.addEventListener('click', event => {
     // マウスやタッチで選んだとき（detail が 1 以上）はフォーカスを動かさない
-    if (commitRail.contains(button) && event.detail === 0) railTrigger.focus({ preventScroll: true });
+    if (commitRail.contains(button) && inputKind(event) === 'keyboard') railTrigger.focus({ preventScroll: true });
     setRailOpen(false);
     navigateTo('commits', button.dataset.commitTarget);
   });
 });
 // タッチ兼用端末ではタップでも pointerenter / pointerleave が届き、タップの後も :hover が残る
 commitRail.addEventListener('pointerenter', event => {
-  if (event.pointerType !== 'mouse') return;
+  if (inputKind(event) !== 'mouse') return;
   pointerInRail = true;
   setRailOpen(true);
 });
@@ -140,7 +146,7 @@ document.addEventListener('keydown', event => {
   event.preventDefault();
 });
 commitRail.addEventListener('pointerleave', event => {
-  if (event.pointerType !== 'mouse') return;
+  if (inputKind(event) !== 'mouse') return;
   pointerInRail = false;
   if (!keyboardInRail) setRailOpen(false, true);
 });
