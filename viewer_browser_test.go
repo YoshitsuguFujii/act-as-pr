@@ -38,6 +38,15 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 	}
 	pointer := browser.pointer
 	const railTrigger = `nav[aria-label="Commit navigation"] button[aria-controls]`
+	// 閉じる猶予が過ぎると、カードの visibility が hidden になる
+	waitForCard := func(t *testing.T, want string) {
+		t.Helper()
+		browser.waitFor(t, "the card is "+want, `([railTrigger, want]) => {
+			const trigger = document.querySelector(railTrigger);
+			const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+			return (getComputedStyle(panel).visibility === 'visible' ? 'open' : 'closed') === want;
+		}`, []string{railTrigger, want})
+	}
 	expectCard := func(t *testing.T, want string) {
 		t.Helper()
 		check(t, fmt.Sprintf(`(() => {
@@ -435,7 +444,9 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 			check(t, `(() => { document.querySelector('.commit-rail-list').scrollTop = 0; return 'PASS'; })()`)
 			pointer(t, "leave", "move "+railTrigger)
 			listShows(t, "top 0")
-			pointer(t, "leave", "wait 0.5", "move "+railTrigger)
+			pointer(t, "leave")
+			waitForCard(t, "closed")
+			pointer(t, "move "+railTrigger)
 			listShows(t, "current row")
 		})
 		t.Run("only the mouse leaving waits before closing", func(t *testing.T) {
@@ -448,10 +459,11 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 					const actual = parseFloat(style.transitionDelay.split(', ')[index]) > 0 ? 'a delay' : 'no delay';
 					return actual === %q ? 'PASS' : 'FAIL: the card closes after ' + actual;
 				})()`, railTrigger, want))
-				pointer(t, "wait 0.5")
+				waitForCard(t, "closed")
 				expectCard(t, "closed")
 			}
-			pointer(t, "leave", "wait 0.5")
+			pointer(t, "leave")
+			waitForCard(t, "closed")
 			startOutsideRail(t)
 			pointer(t, "move "+railTrigger, "leave")
 			closesAfter(t, "a delay")

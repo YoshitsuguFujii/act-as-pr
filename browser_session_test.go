@@ -152,8 +152,24 @@ func (s *browserSession) screenshot(t *testing.T, path string) {
 	s.command(t, "screenshot", "--filename="+absolute)
 }
 
+// waitFor は、predicate（引数 1 つを受ける JS の関数）が真を返すまで待つ。
+// 文字列の式で待つと、ページの CSP が再評価を禁じるので、関数で渡す。
+// 5 秒で満たされなければ、待っていた条件を示して失敗する。
+func (s *browserSession) waitFor(t *testing.T, description, predicate string, arg any) {
+	t.Helper()
+	encoded, err := json.Marshal(arg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := exec.Command("playwright-cli", "-s="+s.name, "--raw", "run-code", fmt.Sprintf(
+		"async page => { await page.waitForFunction(%s, %s, {timeout: 5000}); }", predicate, encoded)).CombinedOutput()
+	if err != nil || strings.Contains(string(output), "### Error") {
+		t.Fatalf("timed out waiting until %s: %v: %s", description, err, output)
+	}
+}
+
 // pointer は、実際のマウスとタッチの入力をブラウザに送る。DOM の click() ではホバーもフォーカスも動かないため。
-// 手順は "move|click|tap <selector>" / "leave" / "wait <秒>"。
+// 手順は "move|click|tap <selector>" / "leave"。
 //   - 全手順を 1 回の呼び出しで実行する。コマンドを 1 つずつ起動すると、閉じる猶予より長い間が空く
 //   - タッチは CDP で送る。hasTouch のコンテキストでは (hover: hover) が偽になり、ホバーできる端末のタップを再現できない
 func (s *browserSession) pointer(t *testing.T, steps ...string) {
@@ -173,9 +189,7 @@ func (s *browserSession) pointer(t *testing.T, steps ...string) {
 		for (const step of %s) {
 			const [action, ...rest] = step.split(' ');
 			const target = rest.join(' ');
-			if (action === 'wait') {
-				await page.waitForTimeout(parseFloat(target) * 1000);
-			} else if (action === 'leave') {
+			if (action === 'leave') {
 				await page.mouse.move(8, 8);
 			} else if (action === 'tap') {
 				const [x, y] = await center(target);

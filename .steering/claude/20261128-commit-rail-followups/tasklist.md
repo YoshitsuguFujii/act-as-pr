@@ -26,11 +26,11 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 2
 
-- [ ] 条件待ちの補助（`page.waitForFunction`、時間切れ付き）を足す (AC-4)
-- [ ] 閉じる猶予の後に開き直す箇所の `wait 0.5` を条件待ちにする (AC-4)
-- [ ] `closesAfter` の `wait 0.5` を条件待ちにする (AC-4)
-- [ ] `startOutsideRail` 前の `leave, wait 0.5` を条件待ちにする (AC-4)
-- [ ] 固定待機（`wait 0.5` と `time.Sleep(500`）が残っていないことを `grep` で確かめる（`time.Sleep(2100` はスコープ外）(AC-4)
+- [x] 条件待ちの補助（`page.waitForFunction`、時間切れ付き。文字列の式はページの CSP で再評価できないので、関数で渡す）を足す (AC-4)
+- [x] 閉じる猶予の後に開き直す箇所の `wait 0.5` を条件待ちにする (AC-4)
+- [x] `closesAfter` の `wait 0.5` を条件待ちにする (AC-4)
+- [x] `startOutsideRail` 前の `leave, wait 0.5` を条件待ちにする (AC-4)
+- [x] 固定待機（`wait 0.5` と `time.Sleep(500`）が残っていないことを `grep` で確かめる（`time.Sleep(2100` はスコープ外）(AC-4)
 
 ### Phase 3
 
@@ -56,8 +56,8 @@ PR の境界: 1 本のブランチ `commit-rail-followups`（base は main）。
 
 ### Phase 2
 
-- [ ] 置き換え後のブラウザテストが通る (AC-4)
-- [ ] 待つ条件をわざと外して、時間切れで失敗することを 1 回確かめ、元に戻す (AC-4)
+- [x] 置き換え後のブラウザテストが通る (AC-4)
+- [x] 待つ条件をわざと外して、時間切れで失敗することを 1 回確かめ、元に戻す (AC-4)
 
 ### Phase 3
 
