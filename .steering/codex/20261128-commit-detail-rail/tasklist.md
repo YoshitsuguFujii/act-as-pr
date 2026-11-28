@@ -39,7 +39,7 @@ PR 1 本。Phase A の設計、Phase B の実装とプレビュー、Phase C の
 
 ## Phase C
 
-- [ ] プレビュー、4本の GIF、両版の README についてユーザーの確認を受け、必要なレビュー、テスト、証跡、Steering の確認を完了する（AC-1〜14）。
+- [x] プレビュー、4本の GIF、両版の README についてユーザーの確認を受け、必要なレビュー、テスト、証跡、Steering の確認を完了する（AC-1〜14）。
 
 ## E2Eチェックリスト
 
@@ -60,16 +60,16 @@ PR 1 本。Phase A の設計、Phase B の実装とプレビュー、Phase C の
 - [x] build（`go build`）
 - [x] unit test（`ACT_AS_PR_BROWSER_TEST=1 go test -count=1 ./...`）
 - [x] 関連integration/E2E（同コマンドでブラウザ回帰テスト、Playwright で通常幅・タッチ幅の動作と表示を確認）
-- [ ] security/audit（該当なし: セキュリティ機構・依存の変更がないため）
+- [x] security/audit（該当なし: セキュリティ機構・依存の変更がないため）
 
 ## 完了条件
 
-- [ ] 全受け入れ条件を検証済み
-- [ ] tasklistの全必須項目が完了
-- [ ] format / lint / typecheck / build / testが成功
-- [ ] requirements.md / design.md / tasklist.md間に矛盾がない
-- [ ] 未対応項目を理由付きで記録している
-- [ ] 実行した検証コマンドと結果を報告できる
+- [x] 全受け入れ条件を検証済み
+- [x] tasklistの全必須項目が完了
+- [x] format / lint / typecheck / build / testが成功
+- [x] requirements.md / design.md / tasklist.md間に矛盾がない
+- [x] 未対応項目を理由付きで記録している
+- [x] 実行した検証コマンドと結果を報告できる
 
 ## 未対応項目の記録
 
