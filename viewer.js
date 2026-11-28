@@ -2,6 +2,7 @@ const root = document.documentElement;
 const stateKey = `act-as-pr:${location.pathname}`;
 const commitRail = document.querySelector('.commit-rail');
 const railTrigger = commitRail.querySelector('.commit-rail-trigger');
+const railPanel = commitRail.querySelector('.commit-rail-panel');
 const railList = commitRail.querySelector('.commit-rail-list');
 const railItems = commitRail.querySelectorAll('[data-commit-target]');
 const railMarkers = commitRail.querySelectorAll('[data-rail-marker]');
@@ -41,18 +42,16 @@ function showCommit(id) {
   scrollIntoContainer(railTrigger, railTrigger.querySelector('[data-current]'));
 }
 
-// viewer.css でカードを表示する条件と同じ
 function isRailOpen() {
-  return commitRail.matches(':is([data-open], :not([data-touch], [data-dismissed]):is(:hover, :focus-within:has(:focus-visible)))');
+  return commitRail.hasAttribute('data-open');
 }
 
 function setRailOpen(open) {
+  // 閉じる猶予の間に戻ったときはカードが見えたままなので、一覧の位置を動かさない
+  const reveal = open && getComputedStyle(railPanel).visibility === 'hidden';
   commitRail.toggleAttribute('data-open', open);
-  // ポインターやフォーカスが残っていても、離れるまでは閉じたままにする
-  commitRail.toggleAttribute('data-dismissed', !open && commitRail.matches(':hover, :focus-within'));
-  if (touchRail.matches) railTrigger.setAttribute('aria-expanded', String(open));
-  else railTrigger.removeAttribute('aria-expanded');
-  if (open) revealCurrentCommit();
+  railTrigger.setAttribute('aria-expanded', String(open));
+  if (reveal) revealCurrentCommit();
 }
 
 function revealCurrentCommit() {
@@ -80,11 +79,11 @@ function focusRailItem(step) {
   next.focus();
 }
 
-function resetRailAfterLeaving(event) {
-  if (commitRail.contains(event.relatedTarget)) return;
-  if (commitRail.matches(event.type === 'pointerleave' ? ':focus-within' : ':hover')) return;
-  commitRail.removeAttribute('data-dismissed');
-  if (!touchRail.matches) commitRail.removeAttribute('data-open');
+function closeRailAfterLeaving(event) {
+  if (touchRail.matches || commitRail.contains(event.relatedTarget)) return;
+  const pointerInside = event.type === 'focusout' && commitRail.matches(':hover');
+  const keyboardInside = commitRail.querySelector(':focus-visible');
+  if (!pointerInside && !keyboardInside) setRailOpen(false);
 }
 
 function updateRailInput() {
@@ -122,8 +121,9 @@ document.querySelectorAll('[data-tab]').forEach(button => {
   });
 });
 document.querySelectorAll('[data-commit-target]').forEach(button => {
-  button.addEventListener('click', () => {
-    if (commitRail.contains(button)) railTrigger.focus({ preventScroll: true });
+  button.addEventListener('click', event => {
+    // マウスやタッチで選んだとき（detail が 1 以上）はフォーカスを動かさない
+    if (commitRail.contains(button) && event.detail === 0) railTrigger.focus({ preventScroll: true });
     setRailOpen(false);
     navigateTo('commits', button.dataset.commitTarget);
   });
@@ -131,10 +131,10 @@ document.querySelectorAll('[data-commit-target]').forEach(button => {
 updateRailInput();
 touchRail.addEventListener('change', updateRailInput);
 commitRail.addEventListener('pointerenter', () => {
-  if (!touchRail.matches) revealCurrentCommit();
+  if (!touchRail.matches) setRailOpen(true);
 });
 railTrigger.addEventListener('focus', () => {
-  if (!touchRail.matches && railTrigger.matches(':focus-visible')) revealCurrentCommit();
+  if (!touchRail.matches && railTrigger.matches(':focus-visible')) setRailOpen(true);
 });
 railTrigger.addEventListener('click', () => setRailOpen(!isRailOpen()));
 commitRail.addEventListener('keydown', event => {
@@ -148,8 +148,8 @@ commitRail.addEventListener('keydown', event => {
   }
   event.preventDefault();
 });
-commitRail.addEventListener('pointerleave', resetRailAfterLeaving);
-commitRail.addEventListener('focusout', resetRailAfterLeaving);
+commitRail.addEventListener('pointerleave', closeRailAfterLeaving);
+commitRail.addEventListener('focusout', closeRailAfterLeaving);
 document.querySelectorAll('[data-back-commits]').forEach(button => {
   button.addEventListener('click', () => navigateTo('commits'));
 });

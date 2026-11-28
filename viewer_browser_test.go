@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"os"
@@ -55,6 +56,54 @@ func TestCommitDetailRailNavigatesAndFollowsHistory(t *testing.T) {
 		if result := runBrowser(t, "eval", script); !strings.Contains(result, "PASS") || strings.Contains(result, "FAIL:") {
 			t.Fatalf("commit detail navigation: %s", result)
 		}
+	}
+	// DOM の click() ではホバーもフォーカスも動かないので、ブラウザに実際のマウスとタッチの入力を送る
+	pointer := func(t *testing.T, steps ...string) {
+		t.Helper()
+		encoded, err := json.Marshal(steps)
+		if err != nil {
+			t.Fatal(err)
+		}
+		runBrowser(t, "python", fmt.Sprintf(`
+import asyncio, json
+async def operate(steps):
+    session = await browser._session.get_or_create_cdp_session()
+    send = session.cdp_client.send
+    async def center(selector):
+        expression = '(() => { const b = document.querySelector(%%s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; })()' %% json.dumps(selector)
+        result = await send.Runtime.evaluate(params={'expression': expression, 'returnByValue': True}, session_id=session.session_id)
+        return result['result']['value']
+    async def mouse(kind, x, y, button='none'):
+        await send.Input.dispatchMouseEvent(params={'type': kind, 'x': x, 'y': y, 'button': button, 'clickCount': 1}, session_id=session.session_id)
+    for step in steps:
+        action, _, target = step.partition(' ')
+        if action == 'wait':
+            await asyncio.sleep(float(target))
+        elif action == 'leave':
+            await mouse('mouseMoved', 8, 8)
+        elif action == 'tap':
+            x, y = await center(target)
+            await send.Input.dispatchTouchEvent(params={'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]}, session_id=session.session_id)
+            await send.Input.dispatchTouchEvent(params={'type': 'touchEnd', 'touchPoints': []}, session_id=session.session_id)
+        else:
+            x, y = await center(target)
+            await mouse('mouseMoved', x, y)
+            if action == 'click':
+                await mouse('mousePressed', x, y, 'left')
+                await mouse('mouseReleased', x, y, 'left')
+browser._run(operate(json.loads(%q)))
+`, encoded))
+	}
+	const railTrigger = `nav[aria-label="Commit navigation"] button[aria-controls]`
+	expectCard := func(t *testing.T, want string) {
+		t.Helper()
+		check(t, fmt.Sprintf(`(() => {
+			const trigger = document.querySelector(%q);
+			const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+			const actual = getComputedStyle(panel).visibility === 'visible' ? 'open' : 'closed';
+			if (trigger.getAttribute('aria-expanded') !== String(actual === 'open')) return 'FAIL: aria-expanded does not follow the ' + actual + ' card';
+			return actual === %q ? 'PASS' : 'FAIL: the card is ' + actual;
+		})()`, railTrigger, want))
 	}
 	check(t, `(() => {
 		const visible = el => Boolean(el?.getClientRects().length);
@@ -175,6 +224,24 @@ browser._run(enable_touch())
 			if (open() || heading() !== 'Rename fixtures') return 'FAIL: selecting an item did not close the rail and open the commit';
 			return 'PASS';
 		})()`)
+		t.Run("tapping inside the card keeps it open and tapping a row closes it", func(t *testing.T) {
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "open")
+			pointer(t, "tap .commit-rail-panel h3")
+			expectCard(t, "open")
+			pointer(t, `tap button[aria-label="Update parser (abc1234)"]`)
+			expectCard(t, "closed")
+			check(t, `(() => {
+				const heading = document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
+				if (heading !== 'Update parser') return 'FAIL: tapping a row did not open the commit';
+				if (document.activeElement.matches('button[aria-controls]')) return 'FAIL: tapping a row moved focus to the markers';
+				return 'PASS';
+			})()`)
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "open")
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "closed")
+		})
 	})
 	t.Run("long history", func(t *testing.T) {
 		commits := make([]Commit, 44)
@@ -286,9 +353,11 @@ browser._run(use_tall_desktop())
 					const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
 					const panel = document.getElementById(trigger.getAttribute('aria-controls'));
 					const focused = document.activeElement;
+					const visible = getComputedStyle(panel).visibility === 'visible';
+					if (trigger.getAttribute('aria-expanded') !== String(visible)) return 'FAIL: aria-expanded does not follow the card';
 					const name = focused === trigger ? 'trigger' : focused.matches('.commit-detail:not([hidden]) [data-back-commits]') ? 'back' :
 						panel.contains(focused) ? focused.querySelector('span').textContent : focused.outerHTML.slice(0, 60);
-					const actual = [getComputedStyle(panel).visibility === 'visible' ? 'open' : 'closed', name,
+					const actual = [visible ? 'open' : 'closed', name,
 						document.querySelector('.commit-detail:not([hidden]) h2')?.textContent].join(' / ');
 					return actual === %q ? 'PASS' : 'FAIL: ' + actual;
 				})()`, want))
@@ -320,6 +389,74 @@ browser._run(use_tall_desktop())
 				if (open()) return 'FAIL: clicking the open markers did not close the card';
 				return 'PASS';
 			})()`)
+			expectCard(t, "closed")
+		})
+		startOutsideRail := func(t *testing.T) {
+			t.Helper()
+			check(t, `(() => { document.querySelector('[data-set-mode="split"]').focus(); return 'PASS'; })()`)
+			pointer(t, "leave")
+			expectCard(t, "closed")
+		}
+		t.Run("hovering reopens the card after choosing a row with the mouse", func(t *testing.T) {
+			startOutsideRail(t)
+			pointer(t, "move "+railTrigger)
+			expectCard(t, "open")
+			pointer(t, `click button[aria-label="Add parser fixture 42 (0000002a)"]`)
+			expectCard(t, "closed")
+			check(t, `(() => {
+				const heading = document.querySelector('.commit-detail:not([hidden]) h2')?.textContent;
+				if (heading !== 'Add parser fixture 42') return 'FAIL: clicking a row did not open the commit';
+				if (document.activeElement.matches('button[aria-controls]')) return 'FAIL: clicking a row moved focus to the markers';
+				return 'PASS';
+			})()`)
+			pointer(t, "leave")
+			expectCard(t, "closed")
+			pointer(t, "move "+railTrigger)
+			expectCard(t, "open")
+		})
+		t.Run("clicking inside a hovered card keeps it open", func(t *testing.T) {
+			startOutsideRail(t)
+			pointer(t, "move "+railTrigger, "click .commit-rail-panel h3")
+			expectCard(t, "open")
+			pointer(t, "leave")
+			expectCard(t, "closed")
+		})
+		t.Run("clicking the markers closes a hovered card until the pointer returns", func(t *testing.T) {
+			startOutsideRail(t)
+			pointer(t, "click "+railTrigger)
+			expectCard(t, "closed")
+			pointer(t, "move [data-rail-marker][data-current]")
+			expectCard(t, "closed")
+			pointer(t, "leave", "move "+railTrigger)
+			expectCard(t, "open")
+		})
+		t.Run("returning during the close delay keeps the list position", func(t *testing.T) {
+			startOutsideRail(t)
+			runBrowser(t, "python", `
+async def allow_motion():
+    session = await browser._session.get_or_create_cdp_session()
+    await session.cdp_client.send.Emulation.setEmulatedMedia(
+        params={'features': [{'name': 'prefers-reduced-motion', 'value': 'no-preference'}]},
+        session_id=session.session_id)
+browser._run(allow_motion())
+`)
+			pointer(t, "move "+railTrigger)
+			listTop := func(t *testing.T, want string) {
+				t.Helper()
+				check(t, fmt.Sprintf(`(() => {
+					const list = document.querySelector('.commit-rail-list');
+					const bounds = list.getBoundingClientRect();
+					const current = list.querySelector('[aria-current="true"]').getBoundingClientRect();
+					const actual = current.top >= bounds.top && current.bottom <= bounds.bottom ? 'current row' : 'top ' + list.scrollTop;
+					return actual === %q ? 'PASS' : 'FAIL: the list shows ' + actual;
+				})()`, want))
+			}
+			listTop(t, "current row")
+			check(t, `(() => { document.querySelector('.commit-rail-list').scrollTop = 0; return 'PASS'; })()`)
+			pointer(t, "leave", "move "+railTrigger)
+			listTop(t, "top 0")
+			pointer(t, "leave", "wait 0.5", "move "+railTrigger)
+			listTop(t, "current row")
 		})
 	})
 }
