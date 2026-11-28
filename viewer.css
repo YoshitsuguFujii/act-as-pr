@@ -225,19 +225,21 @@ html[data-mode="split"] .split-view { display: block; }
 }
 .commit-rail-marker[data-current]::before { width: 22px; height: 2px; background: var(--accent); }
 .commit-rail-panel {
+  --rail-panel-bottom-space: calc(var(--back-to-top-inset) + var(--back-to-top-size) + var(--rail-gap));
   position: absolute;
   top: 50%;
   right: calc(100% + var(--rail-gap));
   display: flex;
   flex-direction: column;
   width: min(304px, 68vw);
-  max-height: calc(100dvh - 48px);
+  max-height: calc(100dvh - 24px - var(--rail-panel-bottom-space));
   padding: 8px;
   border: 1px solid var(--border);
   border-radius: 12px;
   background: var(--surface);
   box-shadow: 0 8px 28px rgba(0,0,0,.18);
-  translate: 0 -50%;
+  /* 短いカードはマーカー列の中央に置き、高いカードだけページ先頭ボタンの上まで持ち上げる */
+  translate: 0 min(-50%, calc(50dvh - var(--rail-panel-bottom-space) - 100%));
   transform: translateX(6px);
   visibility: hidden;
   opacity: 0;

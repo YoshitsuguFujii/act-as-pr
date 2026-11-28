@@ -281,6 +281,25 @@ browser._run(use_tall_desktop())
 				return 'PASS';
 			})()`)
 		})
+		t.Run("the tall card stays clear of the back to top button", func(t *testing.T) {
+			check(t, `(() => {
+				document.body.style.minHeight = '3000px';
+				scrollTo({top: 800, behavior: 'instant'});
+				return 'PASS';
+			})()`)
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const button = document.getElementById('back-to-top');
+				if (button.hidden || getComputedStyle(panel).visibility !== 'visible') return 'FAIL: the card or the back to top button is not shown';
+				const card = panel.getBoundingClientRect();
+				const top = button.getBoundingClientRect();
+				const overlaps = card.left < top.right && top.left < card.right && card.top < top.bottom && top.top < card.bottom;
+				scrollTo({top: 0, behavior: 'instant'});
+				document.body.style.minHeight = '';
+				return overlaps ? 'FAIL: the card overlaps the back to top button' : 'PASS';
+			})()`)
+		})
 		t.Run("reopening reveals the current row after scrolling", func(t *testing.T) {
 			check(t, `(() => {
 				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
