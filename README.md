@@ -56,11 +56,7 @@ The base argument is required. Both modes offer three views:
 | **Commits** | `merge-base(base, HEAD)..HEAD` | Each commit and its individual diff, plus a separate **Uncommitted changes** item when the working state differs from `HEAD`. |
 | **All changes** | `merge-base(base, HEAD) → current working state` | Committed, staged, unstaged, and untracked changes together. |
 
-In **All changes** and **Uncommitted changes**, file headers label staged, unstaged, and untracked work. The file navigation uses matching `S`, `U`, and `?` markers. A file can show both Staged and Unstaged when it has changes in both places.
-
 ![All changes preview with staged and unstaged labels](docs/images/all-changes.png)
-
-Each normal commit detail compares its first parent to the commit; merge commits also use their first parent. A root commit compares against the empty tree. **Uncommitted changes** compares `HEAD` with the current working state, including staged, unstaged, and untracked files. Ignored files are excluded.
 
 ### Switching commits
 
@@ -69,10 +65,6 @@ Switch between commits from the floating menu on the right edge.
 ![Switching commits from a commit detail](docs/images/commit-switching.gif)
 
 ### Reviewing files
-
-Each diff has a **Viewed** button on every file. Marking a file viewed collapses it, updates the viewed count, and marks it in file navigation; press the button again to reopen it. Review progress is separate for each comparison. In watch mode, it survives automatic reloads for unchanged files and clears when that file's diff changes. Review state stays in the browser session and is never written to Git or sent to GitHub. Snapshot previews can restore it when the same HTML URL is reloaded and browser session storage is available.
-
-While scrolling through a long diff, the current file header stays at the top with its path, copy button, and Viewed control until you reach the next file.
 
 ![Marking a file as viewed and scrolling with a sticky file header](docs/images/reviewing-files.gif)
 
@@ -90,7 +82,7 @@ Save a file in watch mode to update the preview automatically.
 
 ![Watch mode updating the diff after a file is saved](docs/images/watch-mode.gif)
 
-Watch mode serves the same viewer on `127.0.0.1` at an OS-assigned port. A read-only poll of the repository runs every 750 ms. When the view data changes, a Server-Sent Event tells the browser to reload the page. The viewer restores its selected tab, selected commit where still available, diff mode, folded files, navigation scroll, and page scroll. A brief reload may be visible for large previews.
+Watch mode serves the same viewer on `127.0.0.1` at an OS-assigned port. A read-only poll of the repository runs every 750 ms.
 
 ## Safety
 
