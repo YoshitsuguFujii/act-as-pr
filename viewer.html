@@ -70,7 +70,7 @@
           {{if .Uncommitted}}<button class="commit-item working-item" type="button" data-commit-target="working"><span class="commit-subject">Uncommitted changes <span class="working-badge">WORKING STATE</span></span><span class="commit-meta">Staged {{.StagedCount}} · Unstaged {{.UnstagedCount}} · Untracked {{.UntrackedCount}}</span><code>HEAD → worktree</code></button>{{end}}
         </div>
         <nav class="commit-rail" aria-label="Commit navigation" hidden>
-          <button class="commit-rail-trigger" type="button" aria-label="Toggle commit navigation" aria-controls="commit-rail-panel">
+          <button class="commit-rail-trigger" type="button" aria-label="Toggle commit navigation" aria-controls="commit-rail-panel" aria-expanded="false">
             {{range .Commits}}<span class="commit-rail-marker" data-rail-marker="{{.SHA}}" aria-hidden="true"></span>{{end}}
             {{if .Uncommitted}}<span class="commit-rail-marker" data-rail-marker="working" aria-hidden="true"></span>{{end}}
           </button>

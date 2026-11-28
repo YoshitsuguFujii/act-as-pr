@@ -183,7 +183,7 @@ html[data-mode="split"] .split-view { display: block; }
 .commit-detail .diff-summary { display: flow-root; }
 .commit-rail {
   --rail-gap: 8px;
-  --rail-close-delay: 160ms;
+  --rail-close-delay: 0ms;
   --rail-transition-time: 150ms;
   position: fixed;
   z-index: 4;
@@ -192,7 +192,7 @@ html[data-mode="split"] .split-view { display: block; }
   width: var(--commit-rail-width);
   translate: 0 -50%;
 }
-.commit-rail[data-touch] { --rail-close-delay: 0ms; }
+.commit-rail[data-pointer-left] { --rail-close-delay: 160ms; }
 .commit-rail-trigger {
   display: flex;
   flex-direction: column;

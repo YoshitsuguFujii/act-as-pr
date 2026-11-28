@@ -144,12 +144,6 @@ browser._run(operate(json.loads(%q)))
 		const style = getComputedStyle(panel);
 		if (!style.transitionProperty.includes('opacity') || !style.transitionProperty.includes('transform') ||
 			!style.transitionDuration.split(',').some(value => parseFloat(value) > 0)) return 'FAIL: panel does not fade and slide';
-		trigger.blur();
-		const closing = getComputedStyle(panel);
-		if (closing.visibility !== 'visible' || !closing.transitionDelay.split(',').some(value => parseFloat(value) > 0)) {
-			return 'FAIL: the panel did not stay open briefly after focus left';
-		}
-		trigger.focus();
 		const labels = rows.map(row => [row.querySelector('span').textContent, row.querySelector('code').textContent]);
 		if (JSON.stringify(labels) !== JSON.stringify([
 			['Update parser', 'abc1234'], ['Rename fixtures', 'def7654'], ['Uncommitted changes', 'HEAD → worktree']
@@ -240,6 +234,17 @@ browser._run(enable_touch())
 			pointer(t, "tap "+railTrigger)
 			expectCard(t, "open")
 			pointer(t, "tap "+railTrigger)
+			expectCard(t, "closed")
+		})
+		t.Run("the keyboard opens and closes the card on a device that cannot hover", func(t *testing.T) {
+			check(t, `(() => {
+				if (!matchMedia('(hover: none)').matches) return 'FAIL: the device can hover';
+				document.querySelector('[data-set-mode="split"]').focus();
+				return 'PASS';
+			})()`)
+			runBrowser(t, "keys", "Tab")
+			expectCard(t, "open")
+			runBrowser(t, "keys", "Tab")
 			expectCard(t, "closed")
 		})
 	})
@@ -470,6 +475,16 @@ browser._run(use_tall_desktop())
 			runBrowser(t, "keys", "Escape")
 			expectCard(t, "closed")
 		})
+		t.Run("Escape closes a hovered card without moving focus", func(t *testing.T) {
+			startOutsideRail(t)
+			pointer(t, "move "+railTrigger)
+			expectCard(t, "open")
+			runBrowser(t, "keys", "Escape")
+			expectCard(t, "closed")
+			check(t, `document.activeElement.matches('[data-set-mode="split"]') ? 'PASS' : 'FAIL: Escape moved focus to ' + document.activeElement.outerHTML.slice(0, 60)`)
+			pointer(t, "move [data-rail-marker][data-current]")
+			expectCard(t, "closed")
+		})
 		t.Run("tapping on a device that can also hover toggles the card", func(t *testing.T) {
 			startOutsideRail(t)
 			check(t, `matchMedia('(hover: hover)').matches ? 'PASS' : 'FAIL: the device cannot hover'`)
@@ -507,6 +522,32 @@ browser._run(allow_motion())
 			listShows(t, "top 0")
 			pointer(t, "leave", "wait 0.5", "move "+railTrigger)
 			listShows(t, "current row")
+		})
+		t.Run("only the mouse leaving waits before closing", func(t *testing.T) {
+			closesAfter := func(t *testing.T, want string) {
+				t.Helper()
+				check(t, fmt.Sprintf(`(() => {
+					if (document.querySelector(%q).getAttribute('aria-expanded') !== 'false') return 'FAIL: the card did not start closing';
+					const style = getComputedStyle(document.querySelector('.commit-rail-panel'));
+					const index = style.transitionProperty.split(', ').indexOf('opacity');
+					const actual = parseFloat(style.transitionDelay.split(', ')[index]) > 0 ? 'a delay' : 'no delay';
+					return actual === %q ? 'PASS' : 'FAIL: the card closes after ' + actual;
+				})()`, railTrigger, want))
+				pointer(t, "wait 0.5")
+				expectCard(t, "closed")
+			}
+			pointer(t, "leave", "wait 0.5")
+			startOutsideRail(t)
+			pointer(t, "move "+railTrigger, "leave")
+			closesAfter(t, "a delay")
+			runBrowser(t, "keys", "Tab")
+			expectCard(t, "open")
+			runBrowser(t, "keys", "Shift+Tab")
+			closesAfter(t, "no delay")
+			pointer(t, "tap "+railTrigger)
+			expectCard(t, "open")
+			pointer(t, "tap "+railTrigger)
+			closesAfter(t, "no delay")
 		})
 	})
 }

@@ -6,9 +6,10 @@ const railPanel = commitRail.querySelector('.commit-rail-panel');
 const railList = commitRail.querySelector('.commit-rail-list');
 const railItems = commitRail.querySelectorAll('[data-commit-target]');
 const railMarkers = commitRail.querySelectorAll('[data-rail-marker]');
-const touchRail = matchMedia('(hover: none)');
 let selectedTab = 'files';
 let selectedCommit = '';
+let pointerInRail = false;
+let keyboardInRail = false;
 
 function selectTab(name) {
   if (!document.querySelector(`[data-view="${name}"]`)) name = 'files';
@@ -46,10 +47,11 @@ function isRailOpen() {
   return commitRail.hasAttribute('data-open');
 }
 
-function setRailOpen(open) {
+function setRailOpen(open, afterPointerLeft = false) {
   // 閉じる猶予の間に戻ったときはカードが見えたままなので、一覧の位置を動かさない
   const reveal = open && getComputedStyle(railPanel).visibility === 'hidden';
   commitRail.toggleAttribute('data-open', open);
+  commitRail.toggleAttribute('data-pointer-left', !open && afterPointerLeft);
   railTrigger.setAttribute('aria-expanded', String(open));
   if (reveal) revealCurrentCommit();
 }
@@ -77,18 +79,6 @@ function focusRailItem(step) {
     : items[Math.min(Math.max(index + step, 0), items.length - 1)];
   setRailOpen(true);
   next.focus();
-}
-
-function closeRailAfterLeaving(event) {
-  if (touchRail.matches || commitRail.contains(event.relatedTarget)) return;
-  const pointerInside = event.type === 'focusout' && commitRail.matches(':hover');
-  const keyboardInside = commitRail.querySelector(':focus-visible');
-  if (!pointerInside && !keyboardInside) setRailOpen(false);
-}
-
-function updateRailInput() {
-  commitRail.toggleAttribute('data-touch', touchRail.matches);
-  setRailOpen(false);
 }
 
 function setMode(mode) {
@@ -128,31 +118,44 @@ document.querySelectorAll('[data-commit-target]').forEach(button => {
     navigateTo('commits', button.dataset.commitTarget);
   });
 });
-updateRailInput();
-touchRail.addEventListener('change', updateRailInput);
-// タッチ兼用端末ではタップでも pointerenter / pointerleave が届く
+// タッチ兼用端末ではタップでも pointerenter / pointerleave が届き、タップの後も :hover が残る
 commitRail.addEventListener('pointerenter', event => {
-  if (event.pointerType === 'mouse' && !touchRail.matches) setRailOpen(true);
+  if (event.pointerType !== 'mouse') return;
+  pointerInRail = true;
+  setRailOpen(true);
 });
 railTrigger.addEventListener('focus', () => {
-  if (!touchRail.matches && railTrigger.matches(':focus-visible')) setRailOpen(true);
+  if (railTrigger.matches(':focus-visible')) setRailOpen(true);
 });
 railTrigger.addEventListener('click', () => setRailOpen(!isRailOpen()));
 commitRail.addEventListener('keydown', event => {
-  if (event.key === 'Escape' && isRailOpen()) {
-    railTrigger.focus();
-    setRailOpen(false);
-  } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-    focusRailItem(event.key === 'ArrowDown' ? 1 : -1);
-  } else {
-    return;
-  }
+  if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+  focusRailItem(event.key === 'ArrowDown' ? 1 : -1);
+  event.preventDefault();
+});
+document.addEventListener('keydown', event => {
+  if (event.key !== 'Escape' || !isRailOpen()) return;
+  if (commitRail.contains(document.activeElement)) railTrigger.focus();
+  setRailOpen(false);
   event.preventDefault();
 });
 commitRail.addEventListener('pointerleave', event => {
-  if (event.pointerType === 'mouse') closeRailAfterLeaving(event);
+  if (event.pointerType !== 'mouse') return;
+  pointerInRail = false;
+  if (!keyboardInRail) setRailOpen(false, true);
 });
-commitRail.addEventListener('focusout', closeRailAfterLeaving);
+// タップやクリックで移ったフォーカスが外れても閉じない。カード内の見出しなどを押しただけでも外れるため
+commitRail.addEventListener('focusin', event => {
+  keyboardInRail = event.target.matches(':focus-visible');
+});
+commitRail.addEventListener('pointerdown', () => {
+  keyboardInRail = false;
+});
+commitRail.addEventListener('focusout', event => {
+  if (commitRail.contains(event.relatedTarget) || !keyboardInRail) return;
+  keyboardInRail = false;
+  if (!pointerInRail) setRailOpen(false);
+});
 document.querySelectorAll('[data-back-commits]').forEach(button => {
   button.addEventListener('click', () => navigateTo('commits'));
 });
