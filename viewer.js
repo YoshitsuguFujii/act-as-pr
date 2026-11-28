@@ -30,7 +30,7 @@ function showCommit(id) {
     detail.hidden = detail !== target;
   });
   commitRail.hidden = !target;
-  setTouchRailOpen(false);
+  setRailOpen(false);
   railItems.forEach(item => {
     if (item.dataset.commitTarget === selectedCommit) item.setAttribute('aria-current', 'true');
     else item.removeAttribute('aria-current');
@@ -40,7 +40,7 @@ function showCommit(id) {
   });
 }
 
-function setTouchRailOpen(open) {
+function setRailOpen(open) {
   commitRail.toggleAttribute('data-open', open);
   if (touchRail.matches) railTrigger.setAttribute('aria-expanded', String(open));
   else railTrigger.removeAttribute('aria-expanded');
@@ -48,20 +48,23 @@ function setTouchRailOpen(open) {
 }
 
 function revealCurrentCommit() {
-  const current = railList.querySelector('[aria-current="true"]');
-  if (!current) return;
-  const listBounds = railList.getBoundingClientRect();
-  const rowBounds = current.getBoundingClientRect();
-  if (rowBounds.top < listBounds.top) {
-    railList.scrollTop += rowBounds.top - listBounds.top;
-  } else if (rowBounds.bottom > listBounds.bottom) {
-    railList.scrollTop += rowBounds.bottom - listBounds.bottom;
+  scrollIntoContainer(railList, railList.querySelector('[aria-current="true"]'));
+}
+
+function scrollIntoContainer(container, item) {
+  if (!item) return;
+  const containerBounds = container.getBoundingClientRect();
+  const itemBounds = item.getBoundingClientRect();
+  if (itemBounds.top < containerBounds.top) {
+    container.scrollTop += itemBounds.top - containerBounds.top;
+  } else if (itemBounds.bottom > containerBounds.bottom) {
+    container.scrollTop += itemBounds.bottom - containerBounds.bottom;
   }
 }
 
 function updateRailInput() {
   commitRail.toggleAttribute('data-touch', touchRail.matches);
-  setTouchRailOpen(false);
+  setRailOpen(false);
 }
 
 function setMode(mode) {
@@ -95,7 +98,7 @@ document.querySelectorAll('[data-tab]').forEach(button => {
 });
 document.querySelectorAll('[data-commit-target]').forEach(button => {
   button.addEventListener('click', () => {
-    setTouchRailOpen(false);
+    setRailOpen(false);
     navigateTo('commits', button.dataset.commitTarget);
   });
 });
@@ -108,7 +111,7 @@ railTrigger.addEventListener('focus', () => {
   if (!touchRail.matches && railTrigger.matches(':focus-visible')) revealCurrentCommit();
 });
 railTrigger.addEventListener('click', () => {
-  if (touchRail.matches) setTouchRailOpen(!commitRail.hasAttribute('data-open'));
+  if (touchRail.matches) setRailOpen(!commitRail.hasAttribute('data-open'));
 });
 document.querySelectorAll('[data-back-commits]').forEach(button => {
   button.addEventListener('click', () => navigateTo('commits'));
