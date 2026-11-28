@@ -264,6 +264,63 @@ browser._run(use_tall_desktop())
 				return 'PASS';
 			})()`)
 		})
+		t.Run("closed markers scroll to the current marker", func(t *testing.T) {
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				panel.querySelector('button[aria-label="Add parser fixture 44 (0000002c)"]').click();
+				document.querySelector('[data-set-mode="split"]').focus();
+				if (trigger.scrollHeight <= trigger.clientHeight) return 'FAIL: the markers do not overflow';
+				const markers = trigger.getBoundingClientRect();
+				const current = trigger.querySelector('[data-current]')?.getBoundingClientRect();
+				if (!current || current.top < markers.top || current.bottom > markers.bottom) {
+					return 'FAIL: the closed markers do not show the current marker';
+				}
+				return 'PASS';
+			})()`)
+		})
+		t.Run("keyboard skips the rows, moves with arrows, and closes with Escape", func(t *testing.T) {
+			state := func(t *testing.T, want string) {
+				t.Helper()
+				check(t, fmt.Sprintf(`(() => {
+					const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+					const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+					const focused = document.activeElement;
+					const name = focused === trigger ? 'trigger' : focused.matches('.commit-detail:not([hidden]) [data-back-commits]') ? 'back' :
+						panel.contains(focused) ? focused.querySelector('span').textContent : focused.outerHTML.slice(0, 60);
+					const actual = [getComputedStyle(panel).visibility === 'visible' ? 'open' : 'closed', name,
+						document.querySelector('.commit-detail:not([hidden]) h2')?.textContent].join(' / ');
+					return actual === %q ? 'PASS' : 'FAIL: ' + actual;
+				})()`, want))
+			}
+			runBrowser(t, "keys", "Tab")
+			state(t, "open / trigger / Add parser fixture 44")
+			runBrowser(t, "keys", "Tab")
+			state(t, "closed / back / Add parser fixture 44")
+			runBrowser(t, "keys", "Shift+Tab")
+			runBrowser(t, "keys", "ArrowDown")
+			state(t, "open / Add parser fixture 44 / Add parser fixture 44")
+			runBrowser(t, "keys", "ArrowUp")
+			state(t, "open / Add parser fixture 43 / Add parser fixture 44")
+			runBrowser(t, "keys", "Escape")
+			state(t, "closed / trigger / Add parser fixture 44")
+			runBrowser(t, "keys", "ArrowDown")
+			runBrowser(t, "keys", "ArrowUp")
+			runBrowser(t, "keys", "Enter")
+			state(t, "closed / trigger / Add parser fixture 43")
+		})
+		t.Run("clicking the markers toggles the card on desktop", func(t *testing.T) {
+			check(t, `(() => {
+				const trigger = document.querySelector('nav[aria-label="Commit navigation"] button[aria-controls]');
+				const panel = document.getElementById(trigger.getAttribute('aria-controls'));
+				const open = () => getComputedStyle(panel).visibility === 'visible';
+				trigger.click();
+				if (!open()) return 'FAIL: clicking the closed markers did not open the card';
+				trigger.click();
+				if (open()) return 'FAIL: clicking the open markers did not close the card';
+				return 'PASS';
+			})()`)
+		})
 	})
 }
 

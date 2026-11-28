@@ -76,9 +76,9 @@
           </button>
           <div class="commit-rail-panel" id="commit-rail-panel">
             <h3>{{len .Commits}} {{if eq (len .Commits) 1}}commit{{else}}commits{{end}}</h3>
-            <div class="commit-rail-list">
-              {{range .Commits}}<button class="commit-rail-item" type="button" data-commit-target="{{.SHA}}" aria-label="{{.Subject}} ({{.ShortSHA}})"><span>{{.Subject}}</span><code>{{.ShortSHA}}</code></button>{{end}}
-              {{if .Uncommitted}}<button class="commit-rail-item" type="button" data-commit-target="working" aria-label="Uncommitted changes"><span>Uncommitted changes</span><code>HEAD → worktree</code></button>{{end}}
+            <div class="commit-rail-list" tabindex="-1">
+              {{range .Commits}}<button class="commit-rail-item" type="button" tabindex="-1" data-commit-target="{{.SHA}}" aria-label="{{.Subject}} ({{.ShortSHA}})"><span>{{.Subject}}</span><code>{{.ShortSHA}}</code></button>{{end}}
+              {{if .Uncommitted}}<button class="commit-rail-item" type="button" tabindex="-1" data-commit-target="working" aria-label="Uncommitted changes"><span>Uncommitted changes</span><code>HEAD → worktree</code></button>{{end}}
             </div>
           </div>
         </nav>

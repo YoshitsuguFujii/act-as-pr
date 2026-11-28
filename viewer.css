@@ -250,7 +250,7 @@ html[data-mode="split"] .split-view { display: block; }
   inset: 0 calc(-1 * var(--rail-gap)) 0 100%;
   content: "";
 }
-.commit-rail:is([data-open], :not([data-touch]):is(:hover, :focus-within:has(:focus-visible))) .commit-rail-panel {
+.commit-rail:is([data-open], :not([data-touch], [data-dismissed]):is(:hover, :focus-within:has(:focus-visible))) .commit-rail-panel {
   transform: translateX(0);
   visibility: visible;
   opacity: 1;
