@@ -14,7 +14,7 @@ Go 1.23 以降と Git が必要です。リポジトリをクローンせずに�
 go install github.com/YoshitsuguFujii/act-as-pr@latest
 ```
 
-バージョンを固定してインストールするには、`go install github.com/YoshitsuguFujii/act-as-pr@v0.6.0` を使います。
+バージョンを固定してインストールするには、`go install github.com/YoshitsuguFujii/act-as-pr@v0.7.0` を使います。
 
 `$(go env GOPATH)/bin`（または `GOBIN` で指定したディレクトリ）が `PATH` に含まれていることを確認してください。ソースコードをチェックアウトしている場合は、`go install .` でインストールするか、次のコマンドで単体の実行ファイルをビルドできます。
 

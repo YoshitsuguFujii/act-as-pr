@@ -14,7 +14,7 @@ Requires Go 1.23 or newer and Git. Install without cloning the repository:
 go install github.com/YoshitsuguFujii/act-as-pr@latest
 ```
 
-To install this release at a fixed version, use `go install github.com/YoshitsuguFujii/act-as-pr@v0.6.0`.
+To install this release at a fixed version, use `go install github.com/YoshitsuguFujii/act-as-pr@v0.7.0`.
 
 Ensure `$(go env GOPATH)/bin` (or your `GOBIN`) is on `PATH`. From a source checkout, you can also run `go install .` or build a standalone binary:
 
